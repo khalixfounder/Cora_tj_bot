@@ -28,21 +28,21 @@ from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
 from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup,
-                      ReplyKeyboardRemove, Update)
+                      ReplyKeyboardRemove, ReplyParameters, Update)
 from telegram.constants import ChatAction, ParseMode
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
                           MessageHandler, TypeHandler, filters as F)
 from telegram.request import HTTPXRequest
 
-from . import analytics, docs, filters, ics, report, scoring
+from . import analytics, docs, filters, groupchat, ics, report, scoring
 from .bito import BitoSink
 from .brain import Brain, Reply, to_telegram_html
 from .config import Settings
 from .crm import Crm
 from .i18n import LANG_BUTTONS, LANGS, greet_start, lang_from_telegram, tr
 from .knowledge import AdminKB
-from .profile import setup_manager_menu
+from .profile import setup_manager_menu, setup_support_menu
 from .secure import clean_field, clean_text, normalize_phone
 from .store import Store
 from .stt import Stt, SttError
@@ -66,8 +66,10 @@ SUPPORT_WELCOME = ("✅ <b>Support guruhi ulandi!</b>\n"
                    "📞 <b>Bog'lanildi</b> — mijoz bilan bog'langaningizdan keyin bosing: mijozdan <b>1–5 baho</b> so'raladi, natija shu yerga yoziladi "
                    "(1–2 baho bo'lsa mijoz sababini yozadi)\n"
                    "✅ <b>Bajarildi</b> — oddiy lid ishi tugadi\n"
-                   "📊 /pending — kutilayotganlar\n"
                    "🔒 KP yuborish, rad etish va «Qayta yozish» faqat menejerga.\n\n"
+                   "💬 Kartaga <b>reply</b> qilib matn, rasm, fayl yoki ovozli xabar yuborsangiz — mijozga boradi; mijoz yuborgan rasm/fayl ham shu yerga tushadi.\n"
+                   "🤖 Menga yozing: <b>@mention</b> yoki mening xabarimga reply — «kutilayotganlar», «statistika bugun», «#12», «holat», «yordam».\n"
+                   "📊 /analytics · ⏳ /pending · 🤖 /status · ℹ️ /help — hamma a'zo ishlata oladi.\n\n"
                    "⚙️ Guruhda mavzular (topic) bo'lsa: kerakli mavzuda <code>/topic leads</code> · <code>/topic operator</code> · <code>/topic ratings</code> "
                    "deb yozing (faqat menejer) — shu turdagi xabarlar o'sha mavzuga tushadi. Hozircha hammasi «General»ga keladi.")
 QUOTAS = {"img": 10, "doc": 10, "voice": 25}      # kuniga, bir mijozga
@@ -144,6 +146,8 @@ class CoraBot:
         self._relay_tasks: Dict[int, "asyncio.Future"] = {}
         self._bg: set = set()                                         # fon vazifalari (typing, tugma "soati") — GC'dan saqlanadi
         self.fwd_support: Dict[Tuple[int, int], int] = {}             # (Support guruhi, xabar id) -> conv_id
+        self._grp_last: Dict[Tuple[int, str], float] = {}             # guruhda bir xil javob takrorlanmasin (spam/loop himoyasi)
+        self._vis_cache: Dict[int, Tuple[float, Optional[bool]]] = {}  # guruhda bot hamma xabarni ko'radimi (30 soniya keshlanadi)
         self.mode = getattr(brain, "mode", "llm")
         # avval ulangan (juftlangan) menejer chati — qayta ishga tushganda ham saqlanadi
         paired = int(store.kv_get("manager_chat_id", "0") or 0)
@@ -180,6 +184,8 @@ class CoraBot:
         app.add_handler(CommandHandler("status", self.cmd_status))
         app.add_handler(CallbackQueryHandler(self.on_callback))
         app.add_handler(MessageHandler(F.CONTACT, self.on_contact))
+        app.add_handler(MessageHandler(F.ChatType.GROUPS & F.REPLY & (F.PHOTO | F.Document.ALL | F.VOICE | F.AUDIO | F.VIDEO | F.VIDEO_NOTE | F.ANIMATION
+                                                                     | F.Sticker.ALL), self.on_staff_media))      # guruhda kartaga rasm/fayl/ovoz bilan reply
         app.add_handler(MessageHandler(F.PHOTO, self.on_photo))
         app.add_handler(MessageHandler(F.Document.ALL, self.on_document))
         app.add_handler(MessageHandler(F.VOICE | F.AUDIO | F.VIDEO_NOTE, self.on_voice))
@@ -360,6 +366,15 @@ class CoraBot:
         now = time.time()
         staff = float(self.store.kv_get(f"staff:{cv['id']}", "0") or 0)
         return now - staff < HUMAN_IDLE or now - (cv.get("handoff_ts") or 0) < HANDOFF_GRACE
+
+    def _in_human_mode(self, cv: Dict[str, Any]) -> bool:
+        """Mijoz xodim bilan suhbatda (bot jim, xabarlar xodimga) — triage bilan bir xil qoida: ish yopilgan va xodim faol bo'lmasa, operator rejimi tugaydi."""
+        if not cv.get("human_mode"):
+            return False
+        if cv.get("lead_status") in ("done", "rejected") and not self.human_hold(cv):
+            self._release_human(cv["id"])
+            return False
+        return True
 
     def _release_human(self, conv_id: int) -> None:
         cv = self.store.conv(conv_id)
@@ -618,6 +633,31 @@ class CoraBot:
         else:                                                           # menejer suhbatda: jonli, kechiktirmaymiz
             await self._flush_relay(cv["id"])
         await self._relay_ack(ct, cv)
+
+    async def _relay_media(self, cv: Dict[str, Any], m) -> None:
+        """Mijoz (operator rejimida) rasm/fayl/ovoz yubordi: aslini ham xodimlarga ko'rsatamiz (kartaga reply qilib; xodim shunga reply qilsa — mijozga)."""
+        if self.s.support_chat_id:
+            chat, reply_to, thread = self.s.support_chat_id, self.store.support_card(cv["id"], self.s.support_chat_id), self._support_thread("operator")
+        elif self.s.manager_chat_id:
+            chat, reply_to, thread = self.s.manager_chat_id, cv.get("report_msg_id"), None
+        else:
+            return
+        kw: Dict[str, Any] = {}
+        if reply_to:
+            kw["reply_parameters"] = ReplyParameters(message_id=reply_to, allow_sending_without_reply=True)
+        if thread:
+            kw["message_thread_id"] = thread
+        try:
+            sent = await self.bot.copy_message(chat_id=chat, from_chat_id=m.chat_id, message_id=m.message_id, **kw)
+        except TelegramError as e:
+            log.warning("mijoz media'si xodimga yetkazilmadi: %s", type(e).__name__)
+            return
+        mid = getattr(sent, "message_id", None)
+        if mid:
+            if chat == self.s.support_chat_id:
+                self.fwd_support[(chat, mid)] = cv["id"]
+            else:
+                self.fwd_map[mid] = cv["id"]
 
     async def _relay_later(self, conv_id: int) -> None:
         try:
@@ -880,6 +920,142 @@ class CoraBot:
         c = update.effective_chat
         return bool(c and self.s.support_chat_id and c.id == self.s.support_chat_id)
 
+    # ------------------------------------------------------------- guruh yordamchisi: Support / menejer guruhida to'liq muloqot
+    def _staff_group(self, update: Update) -> bool:
+        """Xodimlar guruhi: ulangan Support guruhi yoki (manfiy ID bo'lsa) menejer guruhi."""
+        return self._is_support_chat(update) or self._group_manager_chat(update)
+
+    def _bot_ident(self) -> Tuple[str, int]:
+        """(username, id) — Telegram'dan (initialize'dan keyin); aniqlab bo'lmasa ('', 0)."""
+        try:
+            return (self.bot.username or "").lower(), int(self.bot.id)
+        except Exception:  # noqa: BLE001 — bot hali initialize qilinmagan
+            return "", 0
+
+    def _addressed(self, m) -> bool:
+        """Xabar botga qaratilganmi: @mention yoki botning o'z xabariga reply."""
+        uname, bid = self._bot_ident()
+        text = getattr(m, "text", None) or getattr(m, "caption", None) or ""
+        if uname and re.search(rf"(?<![\w@])@{re.escape(uname)}(?!\w)", text, re.I):
+            return True
+        rfu = getattr(getattr(m, "reply_to_message", None), "from_user", None)
+        return bool(rfu and ((bid and getattr(rfu, "id", None) == bid) or (uname and (getattr(rfu, "username", "") or "").lower() == uname)))
+
+    async def _reply_here(self, update: Update, context, text: str, *, safe_html: bool = True, **kw):
+        """Buyruq/savol yozilgan joyga javob: guruhda — o'sha mavzuga (topic) va o'sha xabarga reply bo'lib."""
+        chat, m = update.effective_chat, update.message
+        if chat.type != "private":
+            th = getattr(m, "message_thread_id", None)
+            if th and getattr(m, "is_topic_message", False):
+                kw.setdefault("message_thread_id", th)
+            mid = getattr(m, "message_id", None)
+            if mid:
+                kw.setdefault("reply_parameters", ReplyParameters(message_id=mid, allow_sending_without_reply=True))
+        return await self._send(context.bot, chat.id, text, safe_html=safe_html, **kw)
+
+    def _grp_gate(self, chat_id: int, kind: str, gap: float) -> bool:
+        """Guruhda bir xil javob qayta-qayta chiqmasin: 'kind' bo'yicha 'gap' soniyada ko'pi bilan bir marta."""
+        now, key = time.time(), (chat_id, kind)
+        if now - self._grp_last.get(key, 0.0) < gap:
+            return False
+        self._grp_last[key] = now
+        return True
+
+    async def _group_visibility(self, chat_id: int) -> Optional[bool]:
+        """True: bot guruhdagi HAMMA xabarni ko'radi (admin yoki maxfiylik o'chiq); False: faqat /buyruq, mention, reply; None: aniqlab bo'lmadi."""
+        hit = self._vis_cache.get(chat_id)
+        if hit and time.time() - hit[0] < 30:
+            return hit[1]
+        val: Optional[bool]
+        try:
+            me = await self.bot.get_me()
+            if getattr(me, "can_read_all_group_messages", None):
+                val = True
+            else:
+                mem = await self.bot.get_chat_member(chat_id, me.id)
+                val = getattr(mem, "status", "") in ("administrator", "creator")
+        except Exception:  # noqa: BLE001 — aniqlab bo'lmasa, ogohlantirish chiqmaydi
+            val = None
+        self._vis_cache[chat_id] = (time.time(), val)
+        return val
+
+    def _quick_buttons(self) -> InlineKeyboardMarkup:
+        b = groupchat.BTN.get(self.s.report_lang, groupchat.BTN["uz"])
+        return InlineKeyboardMarkup([[InlineKeyboardButton(b["today"], callback_data="an:today"), InlineKeyboardButton(b["pending"], callback_data="an:pending")]])
+
+    async def _group_help(self, update: Update, context) -> None:
+        u = update.effective_user
+        if not u or getattr(u, "is_bot", False):
+            return
+        if not self._staff_group(update):
+            return await self._not_connected_hint(update, context)
+        if self._group_manager_chat(update) and not await self._manager_ok(u.id):
+            return
+        if not self.limiter.allow(f"g:{u.id}"):
+            return
+        text = groupchat.help_text(self.s.report_lang, self._bot_ident()[0])
+        if await self._group_visibility(update.effective_chat.id) is False:
+            text += "\n\n" + groupchat.pick(groupchat.VIS_LIMITED, self.s.report_lang)
+        await self._reply_here(update, context, text, reply_markup=self._quick_buttons())
+
+    async def _not_connected_hint(self, update: Update, context) -> None:
+        """Ulanmagan guruhda /start, /help: jim turish o'rniga nima qilish kerakligini aytamiz (kam: 1 daqiqada bir marta)."""
+        chat = update.effective_chat
+        if chat.type not in ("group", "supergroup") or not self.s.manager_chat_id or not self._grp_gate(chat.id, "nc", 60):
+            return
+        await self._reply_here(update, context, groupchat.pick(groupchat.NOT_CONNECTED, self.s.report_lang))
+
+    async def _group_status(self, update: Update, context) -> None:
+        start = dt.datetime.combine(dt.date.today(), dt.time.min).timestamp()
+        today = self.store.digest(start)
+        tiers = {t: sum(1 for r in today if r.get("tier") == t) for t in ("A", "B", "C")}
+        vis = await self._group_visibility(update.effective_chat.id)
+        await self._reply_here(update, context, groupchat.status_text(self.s.report_lang, self.mode == "llm", len(today), tiers,
+                                                                        len(self.store.pending_leads(limit=1000)), vis))
+
+    async def _point_to_card(self, conv_id: int, chat_id: int) -> None:
+        """Shu chatdagi lid kartasiga 'reply' qilib ko'rsatadi; kartasi yo'q bo'lsa — yaratadi."""
+        sup_here = bool(self.s.support_chat_id) and chat_id == self.s.support_chat_id
+        here = self.store.support_card(conv_id, chat_id) if sup_here else (self.store.conv(conv_id) or {}).get("report_msg_id")
+        if here:
+            await self._send_threaded(chat_id, f"👆 conv#{conv_id}", here)
+        elif sup_here:
+            await self._mirror_to_support(conv_id)               # guruhda hali kartasi yo'q — yaratamiz
+        else:
+            await self.publish_card(conv_id)
+
+    async def _group_assistant(self, update: Update, context) -> None:
+        """Xodimlar guruhida botga @mention / reply bilan (yoki «pending», «statistika», «holat», «yordam», «salom» kabi qisqa so'z bilan) murojaat."""
+        m, u = update.message, update.effective_user
+        if not m or not u or getattr(u, "is_bot", False) or not (m.text or "").strip():
+            return
+        addressed = self._addressed(m)
+        intent = groupchat.detect(clean_text(m.text, 300), addressed)
+        if intent is None:
+            return
+        if self._group_manager_chat(update) and not await self._manager_ok(u.id):
+            return
+        chat_id, lang = update.effective_chat.id, self.s.report_lang
+        if intent.kind == groupchat.GREET and not addressed and not self._grp_gate(chat_id, "greet", 300):
+            return                                           # odamlar bir-biriga salom bersa, bot har safar javob yozmasin
+        if not self.limiter.allow(f"g:{u.id}"):
+            return
+        if intent.kind in (groupchat.PENDING, groupchat.ANALYTICS):
+            text, markup = self._analytics_view("pending" if intent.kind == groupchat.PENDING else intent.period)
+            return await self._reply_here(update, context, text, reply_markup=markup)
+        if intent.kind == groupchat.STATUS:
+            return await self._group_status(update, context)
+        if intent.kind == groupchat.HELP:
+            return await self._group_help(update, context)
+        if intent.kind == groupchat.LEAD:
+            cv = self.store.conv(intent.conv_id)
+            if not cv or not cv.get("reported_ts") or cv.get("route") == "other":
+                return await self._reply_here(update, context, groupchat.pick(groupchat.LEAD_NOT_FOUND, lang).replace("{n}", str(intent.conv_id)))
+            return await self._point_to_card(intent.conv_id, update.effective_chat.id)
+        name = clean_field(getattr(u, "first_name", "") or getattr(u, "full_name", "") or "", 30).split(" ")[0]
+        head = groupchat.pick(groupchat.GREET_TEXT if intent.kind == groupchat.GREET else groupchat.UNKNOWN_TEXT, lang)
+        await self._reply_here(update, context, head.replace("{name}", f", {_esc(name)}" if name else ""), reply_markup=self._quick_buttons())
+
     def _register_support(self, chat_id: int, by_user: int, title: str = "") -> None:
         self.store.kv_set("support_chat_id", str(chat_id))
         self.s = dataclasses.replace(self.s, support_chat_id=chat_id)
@@ -907,12 +1083,19 @@ class CoraBot:
         except TelegramError as e:
             log.warning("menejerga xabar yuborilmadi: %s", type(e).__name__)
 
+    async def _support_welcome(self, chat_id: int) -> str:
+        text = SUPPORT_WELCOME
+        if await self._group_visibility(chat_id) is False:         # maxfiylik rejimi yoqilgan: hamma xabarni ko'rish uchun admin kerakligini aytamiz
+            text += "\n\n" + groupchat.pick(groupchat.VIS_LIMITED, self.s.report_lang)
+        return text
+
     async def _connect_support(self, context, chat_id: int, by_user: int, title: str) -> None:
         self._register_support(chat_id, by_user, title)
         try:
-            await self._send(context.bot, chat_id, SUPPORT_WELCOME, safe_html=True)
+            await self._send(context.bot, chat_id, await self._support_welcome(chat_id), safe_html=True)
         except TelegramError as e:
             log.warning("support guruhiga salomlashuv yuborilmadi: %s", type(e).__name__)
+        await setup_support_menu(context.bot, chat_id)              # guruhda "/" bosilganda buyruqlar ro'yxati ko'rinadi
         await self._notify_manager(f"✅ Support guruhi ulandi: <b>{_esc(clean_field(title, 80) or str(chat_id))}</b>\nOperator so'rovlari, lid kartalari va mijoz xabarlari endi shu guruhga ham tushadi.")
 
     async def on_my_chat_member(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -928,6 +1111,13 @@ class CoraBot:
         if cid in (self.s.manager_chat_id, self.s.support_chat_id):
             if status in ("left", "kicked") and cid == self.s.support_chat_id:
                 self.store.log("bot", "support_group_lost", f"chat:{cid}", status)
+            self._vis_cache.pop(cid, None)                            # maqomi o'zgardi: keyingi so'rovda qayta tekshiriladi
+            if status == "administrator" and cid == self.s.support_chat_id and \
+                    getattr(getattr(cm, "old_chat_member", None), "status", None) not in ("administrator", "creator"):
+                try:                                                  # admin qilindi: endi guruhdagi hamma xabarni ko'radi
+                    await self._send(context.bot, cid, groupchat.pick(groupchat.ADMIN_THANKS, self.s.report_lang), safe_html=True)
+                except TelegramError:
+                    pass
             return
         if status not in ("member", "administrator"):
             return
@@ -962,24 +1152,31 @@ class CoraBot:
         self.store.log("bot", "left_unknown_chat", f"chat:{cid}")
 
     async def _group_start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        """Guruhda /start: menejer yozsa — shu guruh Support guruhi bo'ladi; ulangan guruhda — yordam matni. Boshqalarga/begona guruhga jim."""
+        """Guruhda /start: menejer yozsa — shu guruh Support guruhi bo'ladi; ulangan guruhda — yordam matni; ulanmagan guruhda — nima qilish kerakligi."""
         chat, u = update.effective_chat, update.effective_user
-        if self._is_manager_chat(update) or not u or getattr(u, "is_bot", False):
+        if not u or getattr(u, "is_bot", False):
+            return
+        if self._is_manager_chat(update):                            # menejer GURUHI: faqat menejerlarga yordam matni
+            if await self._manager_ok(u.id):
+                await self._group_help(update, context)
             return
         if self._is_support_chat(update):
-            kw = {}
-            th = getattr(update.message, "message_thread_id", None)
-            if th and getattr(update.message, "is_topic_message", False):
-                kw["message_thread_id"] = th
-            await self._send(context.bot, chat.id, SUPPORT_WELCOME, safe_html=True, **kw)
+            if self.limiter.allow(f"g:{u.id}"):
+                await self._reply_here(update, context, await self._support_welcome(chat.id))
             return
         if chat.type in ("group", "supergroup") and self.s.manager_chat_id and self._is_manager_id(u.id):
             await self._connect_support(context, chat.id, u.id, getattr(chat, "title", "") or "")
+            return
+        await self._not_connected_hint(update, context)
 
     @guarded
     async def cmd_support(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """/support — guruhda (faqat menejer): shu guruhni Support guruhi qiladi. Menejer shaxsiy chatida: holatni ko'rsatadi."""
         chat, u = update.effective_chat, update.effective_user
+        if u and not getattr(u, "is_bot", False) and chat.type != "private" and self._is_support_chat(update) and not self._is_manager_id(u.id):
+            if self.limiter.allow(f"g:{u.id}"):                       # Support guruhida oddiy a'zo: ulanganini aytamiz (jim turmaymiz)
+                await self._reply_here(update, context, "✅ " + groupchat.pick(groupchat.CONNECTED, self.s.report_lang))
+            return
         if not u or getattr(u, "is_bot", False) or not self.s.manager_chat_id or not self._is_manager_id(u.id):
             return
         if chat.type == "private":
@@ -996,7 +1193,11 @@ class CoraBot:
     async def cmd_topic(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """/topic leads|operator|ratings|off — Support guruhida (faqat menejer): shu mavzuga (topic) tegishli turdagi xabarlar tushadi. 'General'da yozilsa — General."""
         u = update.effective_user
-        if not self._is_support_chat(update) or not u or not self._is_manager_id(u.id):
+        if not self._is_support_chat(update) or not u or getattr(u, "is_bot", False):
+            return
+        if not self._is_manager_id(u.id):
+            if self.limiter.allow(f"g:{u.id}"):
+                await self._reply_here(update, context, groupchat.pick(groupchat.MANAGER_ONLY, self.s.report_lang))
             return
         arg = ((getattr(context, "args", None) or [""])[0] or "").lower()
         msg = update.message
@@ -1081,7 +1282,7 @@ class CoraBot:
     @guarded
     async def cmd_help(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if update.effective_chat.type != "private":
-            return
+            return await self._group_help(update, context)
         ct, _ = self._ctx(update)
         await self._send(context.bot, update.effective_chat.id, tr("help", ct.get("lang")))
 
@@ -1109,7 +1310,12 @@ class CoraBot:
 
     @guarded
     async def cmd_status(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        """Menejer uchun: bot qaysi rejimda, bugun nechta lid, navbatda nima bor."""
+        """Menejer uchun: bot qaysi rejimda, bugun nechta lid, navbatda nima bor. Support guruhida — a'zolarga qisqartirilgan holat."""
+        u = update.effective_user
+        if self._is_support_chat(update) and u and not getattr(u, "is_bot", False):
+            if self.limiter.allow(f"g:{u.id}"):
+                await self._group_status(update, context)
+            return
         if not self._is_manager_chat(update) or not await self._manager_ok(update.effective_user.id):
             return
         start = dt.datetime.combine(dt.date.today(), dt.time.min).timestamp()
@@ -1125,8 +1331,12 @@ class CoraBot:
         await self._send(context.bot, update.effective_chat.id, text, plain=True)
 
     # -- menejer paneli: analitika, kutilayotganlar, bildirishnoma sozlamasi (faqat menejerga)
-    async def _manager_gate(self, update: Update) -> bool:
-        return self._is_manager_chat(update) and await self._manager_ok(update.effective_user.id)
+    async def _manager_gate(self, update: Update, members_ok: bool = False) -> bool:
+        """Menejer chati + ruxsat etilgan menejer. members_ok=True: Support guruhining har bir a'zosi ham (faqat o'qish: analitika, kutilayotganlar)."""
+        u = update.effective_user
+        if members_ok and self._is_support_chat(update):
+            return bool(u) and not getattr(u, "is_bot", False) and self.limiter.allow(f"g:{u.id}")
+        return self._is_manager_chat(update) and bool(u) and await self._manager_ok(u.id)
 
     def _analytics_view(self, period: str):
         """(matn, tugmalar): analitika (Bugun/7 kun/30 kun/Hammasi) yoki kutilayotgan lidlar ro'yxati. Hamma raqam bazadan — LLM emas."""
@@ -1141,22 +1351,17 @@ class CoraBot:
 
     @guarded
     async def cmd_analytics(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        if not await self._manager_gate(update):
+        if not await self._manager_gate(update, members_ok=True):
             return
         text, markup = self._analytics_view("today")
-        await self._send(context.bot, update.effective_chat.id, text, safe_html=True, reply_markup=markup)
+        await self._reply_here(update, context, text, reply_markup=markup)
 
     @guarded
     async def cmd_pending(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        if self._is_support_chat(update):                            # Support guruhi: kutilayotgan lidlar (tugmalar kartaga o'tkazadi)
-            text, rows = analytics.format_pending(self.store.pending_leads(), self.s.report_lang)
-            kw = {"reply_markup": InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in rows])} if rows else {}
-            await self._support_send(text, kind="leads", **kw)
-            return
-        if not await self._manager_gate(update):
+        if not await self._manager_gate(update, members_ok=True):       # Support guruhida har bir a'zo; tugmalar kartaga o'tkazadi
             return
         text, markup = self._analytics_view("pending")
-        await self._send(context.bot, update.effective_chat.id, text, safe_html=True, reply_markup=markup)
+        await self._reply_here(update, context, text, reply_markup=markup)
 
     def _settings_view(self):
         lb = NOTIFY_LABELS.get(self.s.report_lang, NOTIFY_LABELS["uz"])
@@ -1168,15 +1373,28 @@ class CoraBot:
 
     @guarded
     async def cmd_settings(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        if not await self._manager_gate(update):
+        u = update.effective_user
+        if self._is_support_chat(update) and u and not getattr(u, "is_bot", False):     # Support guruhi: sozlamani faqat menejer o'zgartiradi
+            if not self.limiter.allow(f"g:{u.id}"):
+                return
+            if not self._is_manager_id(u.id):
+                return await self._reply_here(update, context, groupchat.pick(groupchat.MANAGER_ONLY, self.s.report_lang))
+        elif not await self._manager_gate(update):
             return
         text, markup = self._settings_view()
-        await self._send(context.bot, update.effective_chat.id, text, safe_html=True, reply_markup=markup)
+        await self._reply_here(update, context, text, reply_markup=markup)
 
     async def _manager_panel_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        """'an:<davr>' (analitika) va 'ns:<rejim>' (bildirishnoma) tugmalari — faqat menejerga; xabar joyida yangilanadi."""
+        """'an:<davr>' (analitika) va 'ns:<rejim>' (bildirishnoma) tugmalari; xabar joyida yangilanadi. Analitika — menejer va Support guruhi a'zolariga,
+        bildirishnoma sozlamasi — faqat menejerga."""
         q = update.callback_query
-        if not self._is_manager_chat(update) or not await self._manager_ok(q.from_user.id):
+        kind0 = (q.data or "")[:2]
+        in_sup = self._is_support_chat(update)
+        if in_sup:
+            allowed = kind0 == "an" or (kind0 == "ns" and self._is_manager_id(q.from_user.id))
+        else:
+            allowed = self._is_manager_chat(update) and await self._manager_ok(q.from_user.id)
+        if not allowed:
             self.store.log("security", "manager_denied", f"user:{q.from_user.id}")
             return await q.answer("⛔", show_alert=True)
         kind, _, val = (q.data or "")[:16].partition(":")
@@ -1199,10 +1417,11 @@ class CoraBot:
     # ------------------------------------------------------------- messages
     @guarded
     async def on_text(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        if self._is_support_chat(update):
-            return await self._manager_message(update, context)          # Support guruhi: kartaga reply = operator amali (har bir a'zo)
-        if self._is_manager_chat(update) and (self.s.manager_chat_id < 0 or update.message.reply_to_message):
-            return await self._manager_message(update, context)          # guruh yoki hisobotga reply = menejer amali
+        if self._is_support_chat(update) or (self._is_manager_chat(update) and (self.s.manager_chat_id < 0 or update.message.reply_to_message)):
+            if await self._staff_reply(update, context):                 # kartaga / mijoz xabariga reply = operator (menejer) amali
+                return
+            if update.effective_chat.type != "private":
+                return await self._group_assistant(update, context)      # xodimlar guruhi: botga @mention / reply / qisqa so'z — javob beradi
         if update.effective_chat.type != "private":
             return
         await self._process_text(update, context, (update.message.text or "").strip())
@@ -1265,11 +1484,14 @@ class CoraBot:
 
     @guarded
     async def on_photo(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if await self._staff_media(update, context):                 # menejerning shaxsiy chatida kartaga rasm bilan reply = mijozga
+            return
         if update.effective_chat.type != "private":
             return
         ct, cv = self._ctx(update)
         caption = clean_text(update.message.caption or "", 500)
-        if cv.get("human_mode"):
+        if self._in_human_mode(cv):
+            await self._relay_media(cv, update.message)              # xodim rasmning o'zini ham ko'radi (chek, narx ro'yxati...)
             return await self.relay_to_managers(cv, ct, "[photo]" + (f" {caption}" if caption else ""))
         ph = update.message.photo[-1]
         if (ph.file_size and ph.file_size > MAX_PHOTO) or not self._quota(ct, "img"):
@@ -1286,12 +1508,17 @@ class CoraBot:
 
     @guarded
     async def on_document(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if await self._staff_media(update, context):
+            return
         if update.effective_chat.type != "private":
             return
         ct, cv = self._ctx(update)
         d = update.message.document
         lang = ct.get("lang")
         name = d.file_name or ""
+        if self._in_human_mode(cv):                                   # operator rejimi: fayl xodimga boradi (bot tahlil qilmaydi)
+            await self._relay_media(cv, update.message)
+            return await self.relay_to_managers(cv, ct, f"[file] {clean_field(name, 80)}")
         if (d.file_size and d.file_size > MAX_FILE) or not name.lower().endswith(DOC_EXT) or not self._quota(ct, "doc"):
             await self._send(context.bot, update.effective_chat.id, tr("file_err", lang))
             return
@@ -1314,10 +1541,15 @@ class CoraBot:
     @guarded
     async def on_voice(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Ovoz → STT (Whisper) → odatiy matn oqimi. STT o'chiq/xato bo'lsa — halol javob."""
+        if await self._staff_media(update, context):
+            return
         if update.effective_chat.type != "private":
             return
         ct, cv = self._ctx(update)
         m = update.message
+        if self._in_human_mode(cv):                                   # operator rejimi: xodim ovozning o'zini eshitadi (bot "ovoz tushunilmadi" demaydi)
+            await self._relay_media(cv, m)
+            return await self.relay_to_managers(cv, ct, "[voice]")
         media = m.voice or m.audio or m.video_note
         if (not self.stt.enabled or not media or (getattr(media, "duration", 0) or 0) > 180
                 or (getattr(media, "file_size", 0) or 0) > MAX_FILE or not self._quota(ct, "voice")):
@@ -1676,16 +1908,38 @@ class CoraBot:
             self.store.log(f"manager:{q.from_user.id}", "kp_sent", str(conv_id))
             await q.answer("✅ Yuborildi", show_alert=True)
 
-    async def _manager_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-        """Menejer yoki Support a'zosi kartaga (yoki mijoz xabariga) reply qilsa — mijozga yetkaziladi. Reply = suhbatni qo'lga olish: bot to'xtaydi
-        (inson rejimi), lidni shu odam oladi. Menejer chatida faqat ruxsat etilgan menejerlar; Support guruhida — guruh a'zolari."""
+    @staticmethod
+    def _media_kind(m) -> str:
+        for k in ("photo", "document", "voice", "audio", "video", "video_note", "animation", "sticker"):
+            if getattr(m, k, None):
+                return k
+        return ""
+
+    async def _copy_to_client(self, ct: Dict[str, Any], m) -> bool:
+        """Xodimning rasm/fayl/ovozi mijozga ASL holida (copy_message — 'forward' yozuvisiz). Faqat Telegram kanali."""
+        if ct["channel"] != "telegram":
+            return False
+        try:
+            await self.bot.copy_message(chat_id=int(ct["ext_id"]), from_chat_id=m.chat_id, message_id=m.message_id)
+            return True
+        except TelegramError as e:
+            log.warning("media mijozga yetkazilmadi: %s", type(e).__name__)
+            return False
+
+    async def _manager_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+        return await self._staff_reply(update, context)
+
+    async def _staff_reply(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+        """Menejer yoki Support a'zosi kartaga (yoki mijoz xabariga) reply qilsa — matn/rasm/fayl/ovoz mijozga yetkaziladi. Reply = suhbatni qo'lga olish:
+        bot to'xtaydi (inson rejimi), lidni shu odam oladi. Menejer chatida faqat ruxsat etilgan menejerlar; Support guruhida — guruh a'zolari.
+        True: xabar kartaga reply edi (qayta ishlandi yoki rad etildi); False: boshqa xabar (guruh yordamchisi/oddiy suhbat ko'radi)."""
         m = update.message
-        if not m.reply_to_message or not m.text or getattr(m.from_user, "is_bot", False):
-            return
+        if not m or not m.reply_to_message or getattr(m.from_user, "is_bot", False):
+            return False
+        kind = self._media_kind(m)
+        if not m.text and not kind:
+            return False
         in_sup = self._is_support_chat(update)
-        if not in_sup and not await self._manager_ok(m.from_user.id):
-            self.store.log("security", "manager_denied", f"user:{m.from_user.id}")
-            return
         rid = m.reply_to_message.message_id
         if in_sup:
             conv_id = self.fwd_support.get((update.effective_chat.id, rid)) or self.store.support_card_conv(update.effective_chat.id, rid)
@@ -1696,9 +1950,12 @@ class CoraBot:
             if not cv:
                 cv = self.store.conv_by_report_msg(rid)
         if not cv:
-            return
+            return False
+        if not in_sup and not await self._manager_ok(m.from_user.id):
+            self.store.log("security", "manager_denied", f"user:{m.from_user.id}")
+            return True
         ct = self.store.contact_by_conv(cv["id"])
-        text = clean_text(m.text, 3500)
+        text = clean_text(m.text or m.caption or "", 3500)
         now = time.time()
         joined = not cv.get("human_mode")
         claim: Dict[str, Any] = {}
@@ -1710,16 +1967,31 @@ class CoraBot:
             await self.send_to_client(ct, tr("human_joined", ct.get("lang")))
         elif claim:
             self.store.update_conv(cv["id"], **claim)
-        ok = await self.send_to_client(ct, text, plain=True)      # formatsiz: qo'sh escape ham, HTML in'ektsiya ham yo'q
+        ok = await self.send_to_client(ct, text, plain=True) if m.text else await self._copy_to_client(ct, m)      # formatsiz: qo'sh escape ham, HTML in'ektsiya ham yo'q
         if not ok:
-            await m.reply_text("⚠️ Yetkazilmadi: Meta 24 soatlik oynasi yopilgan yoki xatolik.")
-            return
-        self.store.add_message(cv["id"], "assistant", f"[manager] {text}")
+            await self._reply_here(update, context, "⚠️ Yetkazilmadi: " + ("Meta 24 soatlik oynasi yopilgan yoki xatolik." if m.text else
+                                                                           "bu mijozga faqat matn yuboriladi yoki fayl o'tmadi."), plain=True, safe_html=False)
+            return True
+        self.store.add_message(cv["id"], "assistant", f"[manager] {text}" if m.text else f"[manager] [{kind}] {text}".rstrip())
         self.store.update_conv(cv["id"], last_bot_ts=time.time())
         self._touch_staff(cv["id"])
-        self.store.log(f"manager:{m.from_user.id}", "manager_reply", str(cv["id"]))
+        self.store.log(f"manager:{m.from_user.id}", "manager_reply" if m.text else "manager_media", str(cv["id"]), kind or None)
         if joined or claim:
             await self.refresh_card(cv["id"])                    # kartada "suhbatda · xodim" holati
+        return True
+
+    async def _staff_media(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> bool:
+        """Support/menejer chatida kartaga reply sifatida kelgan rasm/fayl/ovoz — mijozga. True: qayta ishlandi."""
+        m = update.message
+        if not m or not m.reply_to_message or getattr(m.from_user, "is_bot", False):
+            return False
+        if not (self._is_support_chat(update) or self._is_manager_chat(update)):
+            return False
+        return await self._staff_reply(update, context)
+
+    @guarded
+    async def on_staff_media(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        await self._staff_media(update, context)
 
     # ------------------------------------------------------------- jobs
     async def job_handoff_timeout(self, context: ContextTypes.DEFAULT_TYPE) -> None:

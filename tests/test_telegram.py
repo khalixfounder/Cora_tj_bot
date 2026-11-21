@@ -47,6 +47,19 @@ class FakeBot:
     async def leave_chat(self, chat_id):
         self.left.append(chat_id)
 
+    # --- guruh yordamchisi uchun: bot shaxsi, guruhdagi maqomi, xabarni nusxalash
+    username, id, privacy_off, admin_in = "cora_tj_bot", 1, False, ()
+
+    async def get_me(self):
+        return NS(id=self.id, username=self.username, can_read_all_group_messages=self.privacy_off)
+
+    async def get_chat_member(self, chat_id, user_id):
+        return NS(status="administrator" if chat_id in self.admin_in else "member")
+
+    async def copy_message(self, chat_id, from_chat_id, message_id, **kw):
+        self.__dict__.setdefault("copied", []).append((chat_id, from_chat_id, message_id, kw))
+        return NS(message_id=7000 + len(self.copied))
+
 
 def make(tmp_path, script, stt=None, crm_url=""):
     s = settings(tmp_path, crm_webhook_url=crm_url)

@@ -41,6 +41,13 @@ MANAGER_CMDS: List[Tuple[str, str]] = [
 ]
 
 
+# Support guruhida (faqat o'sha guruh uchun) ko'rinadigan buyruqlar
+SUPPORT_CMDS: List[Tuple[str, str]] = [
+    ("pending", "⏳ Kutilayotgan lidlar"), ("analytics", "📊 Analitika (bugun · 7 kun · 30 kun · hammasi)"), ("status", "🤖 Bot holati"),
+    ("help", "ℹ️ Yordam: nimalar qila olaman"), ("settings", "🔔 Bildirishnomalar (faqat menejer)"), ("topic", "🧵 Mavzular (faqat menejer)"),
+]
+
+
 async def setup_bot_profile(bot) -> int:
     """Muvaffaqiyatli chaqiruvlar soni. Xato bo'lsa ham bot ishlashda davom etadi."""
     ok = 0
@@ -63,4 +70,14 @@ async def setup_manager_menu(bot, chat_id: int) -> bool:
         return True
     except TelegramError as e:
         log.warning("menejer menyusi o'rnatilmadi: %s", type(e).__name__)
+        return False
+
+
+async def setup_support_menu(bot, chat_id: int) -> bool:
+    """Support guruhi uchun alohida buyruqlar menyusi ('/' bosilganda ko'rinadi). Xato bo'lsa — jim."""
+    try:
+        await bot.set_my_commands([BotCommand(c, d) for c, d in SUPPORT_CMDS], scope=BotCommandScopeChat(chat_id))
+        return True
+    except TelegramError as e:
+        log.warning("support guruhi menyusi o'rnatilmadi: %s", type(e).__name__)
         return False

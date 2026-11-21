@@ -9,7 +9,7 @@ Narx/muddat/keys faqat `data/admin_kb.json` dan — bot o'ylab topmaydi. **Xavfs
 python3.12 -m venv .venv && .venv/bin/pip install -r requirements.lock   # Python 3.12+ (aniq versiyalar; yoki: -r requirements.txt)
 cp .env.example .env && chmod 600 .env       # TELEGRAM_BOT_TOKEN ni to'ldiring (qolganlari ixtiyoriy)
 scripts/botctl.sh start                      # ishga tushirish   (stop | restart | status | logs | follow | check)
-.venv/bin/python -m pytest -q tests          # 356 test
+.venv/bin/python -m pytest -q tests          # 378 test
 ```
 Birinchi ishga tushganda `CORA_ENC_KEY` (shifrlash) va `ADMIN_TOKEN` avtomatik yaratiladi — **`.env` ni zaxiralang**. Ishga tushirishda `doctor` xavfsizlikni tekshiradi (❌ bo'lsa bot ishga tushmaydi).
 Kompyuter yoqilganda avtomatik ishga tushirish (macOS): `scripts/launchd.sh install`. `botctl.sh` Mac'ni bot ishlayotganda uxlatmaydi (`caffeinate`), lekin **noutbuk qopqog'i yopilsa yoki o'chsa bot to'xtaydi** — 24/7 uchun server (VPS) tavsiya etiladi.
@@ -45,6 +45,13 @@ Kunlik xulosa (19:00) — analitika + kutilayotganlar BITTA xabarda.
 Ulangach hamma narsa guruhga ham tushadi: har yangi lid kartasi, **operator so'rovlari** (ovozli), mijoz xabarlari. Guruh a'zolari `Men olaman` · `Suhbatga kirish` · `Bog'lanildi` · `Bajarildi` tugmalarini bosadi va kartaga/mijoz xabariga **reply** qilib mijozga yozadi;
 **KP yuborish, rad etish, «Qayta yozish» faqat menejerga**. Forum-guruhda hammasi «General»ga; kerak bo'lsa mavzu tanlanadi: kerakli mavzuda `/topic leads` · `/topic operator` · `/topic ratings` (hammasini qaytarish: `/topic off`). `/pending` — kutilayotganlar; `/support` — ulash/holat.
 Guruhni **yopiq (faqat taklif bilan)** qiling: a'zolar mijoz ma'lumotini ko'radi.
+
+**Guruhda bot TO'LIQ javob beradi** (Support guruhi va menejer guruhi). Hamma a'zo (o'qish): `/help` · `/analytics` · `/pending` · `/status`; faqat menejer: `/settings` · `/topic` · KP/rad etish. Javob **o'sha mavzuda va o'sha xabarga reply** bo'lib keladi; oddiy a'zo menejer buyrug'ini bossa jim qolmaydi — «🔒 faqat menejer» deydi.
+Botga yozish usullari: `@cora_tj_bot kutilayotganlar` · `@cora_tj_bot statistika 7 kun` · `@cora_tj_bot #12` (lid kartasiga o'tkazadi) · `holat` · `yordam` · `salom` — yoki botning o'z xabariga **reply**. Tillar: o'zbek, rus, tojik, ingliz.
+**Mention'siz** faqat BUTUN xabar ma'lum so'zlardan iborat bo'lsa javob beradi («pending», «статистика сегодня», «holat»…): xodimlarning o'zaro gapiga aralashmaydi, salomga 5 daqiqada bir marta.
+**Rasm/fayl/ovoz ikki tomonlama:** kartaga rasm, fayl, PDF yoki ovozli xabar bilan **reply** → mijozga aslicha boradi (matn bilan bir xil: bot to'xtaydi, lid sizga biriktiriladi); operator rejimidagi mijoz yuborgan rasm/fayl/ovoz ham shu guruhga tushadi (kartaga reply bo'lib).
+**Bot hamma xabarni ko'ra oladimi?** Telegram maxfiylik rejimida bot faqat `/buyruq`, `@mention` va o'ziga reply'ni ko'radi. Guruhdagi hamma xabarni ko'rishi uchun botni guruh **admini** qiling (yoki @BotFather → `/setprivacy` → Disable va botni qayta qo'shing) — bot buni o'zi tekshiradi va `/help`, `/status` hamda ulanish xabarida aytadi. Admin qilinganda «Rahmat» deb yozadi.
+Ulanmagan (begona) guruhda `/start` yozilsa bot jim turmaydi: «menejer akkauntidan `/start` yozing» deydi (1 daqiqada bir marta). Guruhda `/` bosilganda buyruqlar menyusi chiqadi.
 
 **Operator xizmati va baho.** Operator so'rovida karta tugmasi `📞 Bog'lanildi`: bosilishi bilan mijozga «Operatorimiz siz bilan bog'landi, qanday baholaysiz?» va 1–5 ⭐ tugmalari boradi. Baho kelishi bilan **darhol** guruhga (va menejerga): kim kim bilan bog'landi, necha daqiqada, qanday baholandi.
 **1–2 ⭐ bo'lsa** mijozdan sabab so'raladi («o'zimizni yanada yaxshilash uchun») va sabab ham guruhga yoziladi (shifrlangan saqlanadi). Karta holati: `✅ BOG'LANILDI · 👤 xodim · ⭐⭐⭐⭐ 4/5 · ⏱ 7 daq`. `/analytics` da «🆘 Operator xizmati»: bog'lanish tezligi, o'rtacha baho, past baholar, xodimlar.
@@ -99,7 +106,7 @@ Internetga faqat TLS-proksi orqali chiqaring (SECURITY.md).
 2. Tojik matnlari (`i18n.py`, `knowledge.py`) — ona tili muharriri tekshirsin; glossariy (~30 atama) kengaytirilsin.
 
 ## Hali qilinmagan / sinalmagan
-- **Jonli sinalgan**: Telegram'ga ulanish (token, polling, bot profili). **Sinalmagan**: Claude (kalit yo'q), BITO (MCP URL/token yo'q), Meta, STT — testlar soxta serverlar bilan (356 test). BITO yozuv *formati* haqiqiy akkauntda tekshirilgan.
+- **Jonli sinalgan**: Telegram'ga ulanish (token, polling, bot profili). **Sinalmagan**: Claude (kalit yo'q), BITO (MCP URL/token yo'q), Meta, STT — testlar soxta serverlar bilan (378 test). BITO yozuv *formati* haqiqiy akkauntda tekshirilgan.
 - Meta: App Review kerak; rasm/ovoz/fayl qabul qilinmaydi, PDF yuborilmaydi.
 - **WhatsApp:** hozircha faqat kartada mijoz raqami bo'yicha `wa.me` havolasi. To'liq WhatsApp kanali (Meta WhatsApp Cloud API — Instagram/Messenger shlyuzi bilan bir xil asosda) — keyingi bosqich; uchun WhatsApp Business akkaunt va alohida raqam kerak.
 - II qism: ML skoring (300+ yopilgan lid), haftalik o'rganish agenti, demo-sandbox, onboarding, RAG/pgvector, React admin, PostgreSQL.

@@ -48,6 +48,10 @@ class FakeRequest(BaseRequest):
         self.n += 1
         if name == "getMe":
             res = {"id": 1, "is_bot": True, "first_name": "CORA", "username": "cora_bot"}
+        elif name == "copyMessage":
+            res = {"message_id": self.n}
+        elif name == "getChatMember":
+            res = {"status": "member", "user": {"id": p.get("user_id", 1), "is_bot": True, "first_name": "CORA"}}
         elif name.startswith("send") or name.startswith("edit"):
             res = {"message_id": self.n, "date": int(time.time()), "chat": {"id": p.get("chat_id", 1), "type": "private"}, "text": p.get("text", "")}
         elif name == "getFile":
@@ -214,13 +218,16 @@ def test_real_ptb_commands_delete_operator_and_group_isolation(tmp_path):
         assert "Привет" in fr.sent()[-1]["text"]
         await feed(app, msg(2, "/help"))
         assert "/delete" in fr.sent()[-1]["text"]
-        # menejer guruhida mijoz buyruqlari e'tiborsiz
-        n = len(fr.calls)
+        # menejer guruhida mijoz buyruqlari (audit) ISHGA TUSHMAYDI: menejerga faqat xodim yordami ko'rsatiladi, mijoz sifatida ro'yxatga olinmaydi
+        contacts = lambda: st.db.execute("SELECT count(*) c FROM contacts").fetchone()["c"]
+        c0 = contacts()
         await feed(app, msg(3, "/start", chat=-100, uid=900, ctype="supergroup"))
-        assert len(fr.calls) == n
-        # begona guruhda bot jim
+        last = fr.sent()[-1]
+        assert last["chat_id"] == -100 and "/pending" in last["text"] and "Привет" not in last["text"] and contacts() == c0
+        n = len(fr.calls)
+        # begona guruhda (ulanmagan) oddiy xabarga bot jim
         await feed(app, msg(4, "salom", chat=-555, uid=901, ctype="supergroup"))
-        assert len(fr.calls) == n
+        assert len(fr.calls) == n and contacts() == c0
         d0 = st.get_or_create("telegram", str(UID))
         await feed(app, msg(5, "/operator"))                                              # telefonsiz: avval raqam so'raladi, ulanmaydi
         assert st.get_or_create("telegram", str(UID))["conv"]["human_mode"] == 0 and "📱" in fr.sent()[-1]["text"]

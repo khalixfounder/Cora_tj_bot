@@ -71,16 +71,23 @@ def test_stranger_adding_the_bot_gets_a_grace_period_and_manager_start_in_the_gr
 
 def test_group_start_help_and_support_command_rules(tmp_path):
     cora, st, ctx = tbot(tmp_path)
-    run(cora.cmd_start(group_msg(-1003, 555, "/start"), ctx))                                                  # begona guruh, begona odam: jim
+    run(cora.cmd_start(group_msg(-1003, 555, "/start"), ctx))                                                  # begona guruh, begona odam: ulanmaydi, lekin JIM ham emas
+    assert cora.s.support_chat_id == 0 and len(cora.bot.sent) == 1 and cora.bot.sent[0][0] == -1003
+    assert "menejer akkauntidan" in cora.bot.sent[0][1]                                                        # nima qilish kerakligi aytiladi
+    run(cora.cmd_start(group_msg(-1003, 555, "/start"), ctx))                                                  # darhol qayta — spam bo'lmasin
     run(cora.cmd_support(group_msg(-1003, 555, "/support"), ctx))
-    assert cora.s.support_chat_id == 0 and cora.bot.sent == []
+    assert cora.s.support_chat_id == 0 and len(cora.bot.sent) == 1
+    cora.bot.sent.clear()
     run(cora.cmd_support(group_msg(-1003, 900, "/support"), ctx))                                              # menejer /support — ulaydi
     assert cora.s.support_chat_id == -1003
     cora.bot.sent.clear()
     run(cora.cmd_start(group_msg(-1003, 555, "/start"), ctx))                                                  # ulangan guruhda hamma yordam matnini oladi
     assert "Men olaman" in cora.bot.sent[-1][1] and cora.bot.sent[-1][0] == -1003
     cora.bot.sent.clear()
-    run(cora.cmd_start(group_msg(-100, 900, "/start"), ctx))                                                   # menejer guruhida mijoz buyruqlari e'tiborsiz
+    run(cora.cmd_start(group_msg(-100, 900, "/start"), ctx))                                                   # menejer guruhida audit boshlanmaydi: menejerga xodim yordami
+    assert len(cora.bot.sent) == 1 and cora.bot.sent[0][0] == -100 and "/pending" in cora.bot.sent[0][1] and "Salom" not in cora.bot.sent[0][1]
+    cora.bot.sent.clear()
+    run(cora.cmd_start(group_msg(-100, 555, "/start"), ctx))                                                   # menejer guruhidagi begona a'zoga — jim
     assert cora.bot.sent == []
 
 

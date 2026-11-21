@@ -21,7 +21,7 @@ def main() -> None:
     from cora.factory import build_brain
     from cora.knowledge import AdminKB
     from cora.meta import MetaGateway
-    from cora.profile import setup_bot_profile, setup_manager_menu
+    from cora.profile import setup_bot_profile, setup_manager_menu, setup_support_menu
     from cora.server import WebServer
     from cora.store import Store
 
@@ -59,6 +59,8 @@ def main() -> None:
         logging.info("Bot profili yangilandi (%d chaqiruv)", n)
         if cora.s.manager_chat_id:        # menejer chatida /analytics /pending /settings menyusi
             await setup_manager_menu(app.bot, cora.s.manager_chat_id)
+        if cora.s.support_chat_id:        # Support guruhida ham buyruqlar menyusi
+            await setup_support_menu(app.bot, cora.s.support_chat_id)
 
     async def post_shutdown(app):
         await server.stop()
