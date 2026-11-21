@@ -22,3 +22,5 @@ Claude outputs/
 *.xlsm
 *.csv
 .DS_Store
+.uv-python/
+.venv*/

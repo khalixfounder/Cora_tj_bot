@@ -7,6 +7,11 @@ from types import SimpleNamespace as NS
 
 import httpx
 import pytest
+
+try:                       # anthropic SDK >= 2 o'z "httpx2" paketidan foydalanadi: soxta transport ham shu paketdan bo'lishi kerak
+    import httpx2 as sdk_httpx
+except ImportError:        # eski SDK (httpx)
+    sdk_httpx = httpx
 from telegram import Bot, Update
 from telegram.request import BaseRequest
 
@@ -266,10 +271,10 @@ def test_real_anthropic_sdk_request_shape_and_tool_loop(tmp_path, fallbacks):
         api_msg([{"type": "text", "text": "🏪 Dushanbe, tushunarli.\n❓ Nechta filial?\n[[btn: 1 | 2-3 | 4+]]"}]),
     ]
 
-    def handler(req: httpx.Request):
+    def handler(req):
         seen.append((req.url.path, req.url.query.decode(), dict(req.headers), json.loads(req.content)))
-        return httpx.Response(200, json=responses.pop(0))
-    client = anthropic.AsyncAnthropic(api_key="sk-test", base_url="https://api.test", http_client=httpx.AsyncClient(transport=httpx.MockTransport(handler)))
+        return sdk_httpx.Response(200, json=responses.pop(0))
+    client = anthropic.AsyncAnthropic(api_key="sk-test", base_url="https://api.test", http_client=sdk_httpx.AsyncClient(transport=sdk_httpx.MockTransport(handler)))
     s = settings(tmp_path, fallbacks=fallbacks, model="claude-opus-5-5")
     st, kb = Store(":memory:"), AdminKB(s.kb_path)
     brain = Brain(s, st, kb, client=client)
@@ -301,7 +306,7 @@ def test_real_anthropic_refusal_and_api_errors_degrade_gracefully(tmp_path):
     for status, payload in ((200, api_msg([], "refusal")), (529, {"type": "error", "error": {"type": "overloaded_error", "message": "x"}}),
                             (401, {"type": "error", "error": {"type": "authentication_error", "message": "bad"}})):
         client = anthropic.AsyncAnthropic(api_key="k", base_url="https://api.test", max_retries=0,
-                                          http_client=httpx.AsyncClient(transport=httpx.MockTransport(lambda r, p=payload, c=status: httpx.Response(c, json=p))))
+                                          http_client=sdk_httpx.AsyncClient(transport=sdk_httpx.MockTransport(lambda r, p=payload, c=status: sdk_httpx.Response(c, json=p))))
         st, kb = Store(":memory:"), AdminKB(s.kb_path)
         d = st.get_or_create("telegram", "1", "R", "tj")
         r = run(Brain(s, st, kb, client=client).handle(d["conv"]["id"], [{"type": "text", "text": "салом"}], "салом"))

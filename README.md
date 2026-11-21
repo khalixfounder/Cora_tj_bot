@@ -6,10 +6,10 @@ Narx/muddat/keys faqat `data/admin_kb.json` dan — bot o'ylab topmaydi. **Xavfs
 
 ## Tez boshlash
 ```bash
-python3 -m venv .venv && .venv/bin/pip install -r requirements.txt     # yoki: -r requirements.lock (aniq versiyalar)
+python3.12 -m venv .venv && .venv/bin/pip install -r requirements.lock   # Python 3.12+ (aniq versiyalar; yoki: -r requirements.txt)
 cp .env.example .env && chmod 600 .env       # TELEGRAM_BOT_TOKEN ni to'ldiring (qolganlari ixtiyoriy)
 scripts/botctl.sh start                      # ishga tushirish   (stop | restart | status | logs | follow | check)
-.venv/bin/python -m pytest -q tests          # 349 test
+.venv/bin/python -m pytest -q tests          # 356 test
 ```
 Birinchi ishga tushganda `CORA_ENC_KEY` (shifrlash) va `ADMIN_TOKEN` avtomatik yaratiladi — **`.env` ni zaxiralang**. Ishga tushirishda `doctor` xavfsizlikni tekshiradi (❌ bo'lsa bot ishga tushmaydi).
 Kompyuter yoqilganda avtomatik ishga tushirish (macOS): `scripts/launchd.sh install`. `botctl.sh` Mac'ni bot ishlayotganda uxlatmaydi (`caffeinate`), lekin **noutbuk qopqog'i yopilsa yoki o'chsa bot to'xtaydi** — 24/7 uchun server (VPS) tavsiya etiladi.
@@ -99,8 +99,9 @@ Internetga faqat TLS-proksi orqali chiqaring (SECURITY.md).
 2. Tojik matnlari (`i18n.py`, `knowledge.py`) — ona tili muharriri tekshirsin; glossariy (~30 atama) kengaytirilsin.
 
 ## Hali qilinmagan / sinalmagan
-- **Jonli sinalgan**: Telegram'ga ulanish (token, polling, bot profili). **Sinalmagan**: Claude (kalit yo'q), BITO (MCP URL/token yo'q), Meta, STT — testlar soxta serverlar bilan (349 test). BITO yozuv *formati* haqiqiy akkauntda tekshirilgan.
+- **Jonli sinalgan**: Telegram'ga ulanish (token, polling, bot profili). **Sinalmagan**: Claude (kalit yo'q), BITO (MCP URL/token yo'q), Meta, STT — testlar soxta serverlar bilan (356 test). BITO yozuv *formati* haqiqiy akkauntda tekshirilgan.
 - Meta: App Review kerak; rasm/ovoz/fayl qabul qilinmaydi, PDF yuborilmaydi.
 - **WhatsApp:** hozircha faqat kartada mijoz raqami bo'yicha `wa.me` havolasi. To'liq WhatsApp kanali (Meta WhatsApp Cloud API — Instagram/Messenger shlyuzi bilan bir xil asosda) — keyingi bosqich; uchun WhatsApp Business akkaunt va alohida raqam kerak.
 - II qism: ML skoring (300+ yopilgan lid), haftalik o'rganish agenti, demo-sandbox, onboarding, RAG/pgvector, React admin, PostgreSQL.
-- **Python 3.9 umri tugagan** — 3.11+ ga o'ting (SECURITY.md, 5-bo'lim).
+- **Python 3.12** (2026-11-21 dan): kutubxonalar yangilandi, `pip-audit` — zaiflik topilmadi. Har oy `.venv/bin/python -m pip_audit` ni qayta ishga tushiring.
+  Tizimga tegmasdan o'rnatish (macOS): `pip install uv` → `UV_PYTHON_INSTALL_DIR=.uv-python uv python install 3.12` → `uv venv --seed --python .uv-python/cpython-3.12*/bin/python3.12 .venv` → `uv pip install -r requirements.lock`.

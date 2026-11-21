@@ -73,7 +73,8 @@ def test_dotenv_inline_comment_is_never_treated_as_a_secret(tmp_path, monkeypatc
     from cora import config
     p = tmp_path / ".env"
     p.write_text("ADMIN_TOKEN=                # bo'sh bo'lsa admin panel o'chiq\nPUBLIC_BASE_URL=   # https://x\nCORA_ENC_KEY=\n")
-    assert dotenv_values(p)["ADMIN_TOKEN"].startswith("#")                        # xavfli xatti-harakat isboti
+    raw = dotenv_values(p)["ADMIN_TOKEN"]
+    assert raw == "" or raw.startswith("#")                                       # eski python-dotenv izohni QIYMAT deb o'qiydi (xavfli); yangisi bo'sh qaytaradi — ikkalasida ham sir bo'lib qolmasin
     assert find_inline_comment_values(str(p)) == ["ADMIN_TOKEN", "PUBLIC_BASE_URL"]
     monkeypatch.setenv("ADMIN_TOKEN", "# bo'sh bo'lsa admin panel o'chiq")           # dotenv shuni yuklaydi
     monkeypatch.setenv("PUBLIC_BASE_URL", "# https://x")

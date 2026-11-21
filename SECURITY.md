@@ -46,7 +46,7 @@ Tekshirish: `python -m cora.doctor` · `pytest` · `bandit -r cora` · `pip-audi
 
 ## 3. Joylashtirishdan oldin (checklist)
 1. `python -m cora.doctor` — hamma ❌ yo'qolsin.
-2. **Python 3.11+** ga o'ting (qarang: 5-bo'lim). `pip install -r requirements.lock`.
+2. **Python 3.12+** (loyihada o'rnatilgan) va `pip install -r requirements.lock`; `.venv/bin/python -m pip_audit` toza bo'lsin.
 3. `.env` ni zaxiralang (ayniqsa `CORA_ENC_KEY` — yo'qolsa ma'lumot qaytmaydi) va faqat egasi o'qisin (`chmod 600`).
 4. Internetga **faqat TLS-proksi** orqali chiqing; bot `127.0.0.1` da qoladi (`WEBHOOK_HOST` standarti). Namuna (Caddy):
    ```
@@ -74,7 +74,7 @@ Tekshirish: `python -m cora.doctor` · `pytest` · `bandit -r cora` · `pip-audi
 Barcha loglar tokenlarni avtomatik yashiradi, lekin **tarixiy** loglarda (eski versiya) qolgan bo'lishi mumkin — tozalang.
 
 ## 5. Qoldiq xavflar (halol ro'yxat)
-1. **Python 3.9 — umri tugagan.** Yangilanishlar yo'q. `pip-audit` (2026-11-20) topgan zaifliklarning tuzatilgan versiyalari Python 3.10+ talab qiladi: Pillow, python-dotenv, anyio, multidict, urllib3/requests, pip, pytest, setuptools va **aiohttp (3.14.x — admin panel + Meta webhook serveri)**. Hozirgi sozlamada xavf past: veb-server faqat `127.0.0.1` da (tashqaridan kirib bo'lmaydi), Pillow'ga begona rasm berilmaydi (rasm Claude'ga base64 ketadi, Excel `read_only` rejimida ochiladi), `urllib3/requests` faqat `pip-audit` asbobiga kerak, `dotenv.set_key` ishlatilmaydi. **Webhook'ni internetga ochishdan (Meta/Instagram/WhatsApp) OLDIN** Python 3.12 ga o'ting: yangi venv → `pip install -r requirements.txt` → testlar → `pip freeze > requirements.lock` → `pip-audit`.
+1. **Kutubxona zaifliklari doimiy kuzatuvni talab qiladi.** 2026-11-21 da Python 3.9 → **3.12** ga o'tildi va hamma kutubxona yangilandi (aiohttp 3.14, Pillow 13, anyio, python-dotenv, urllib3…): `pip-audit` — **zaiflik topilmadi**, 356 test o'tdi. Lekin yangi zaifliklar muntazam chiqadi: **oyiga bir marta** `.venv/bin/python -m pip_audit` ni ishga tushiring va `requirements.lock` ni yangilang (`uv pip compile requirements.txt -o requirements.lock`). Eski Python 3.9 muhiti `.venv39-backup` da (qaytish uchun; keraksiz bo'lsa o'chiring). Veb-server baribir faqat `127.0.0.1` da; webhook'ni internetga ochishdan oldin TLS-proksi va yangi `pip-audit` shart.
 2. **Prompt-injection 100% yo'q qilinmaydi** (hech bir tizimda). Shuning uchun ko'p qatlam: ma'lumot/ko'rsatma ajratish, tool'larning tor doirasi, nazoratchi, strike/blok va **inson tasdig'i** (KP mijozga faqat menejer tasdig'i bilan; BITO'ga LLM emas, deterministik kod yozadi). Mijoz yolg'on gapirishi (masalan byudjet) — texnik emas, biznes xavfi.
 3. **BITO tokeni kengligi.** Bot kodi faqat 4 vositani chaqiradi, lekin token o'zi ko'proq qila olishi mumkin. Imkon bo'lsa BITO'da cheklangan (yaratish/o'qish) token so'rang. Bot BITO yozuvlarini o'chira/tahrirlay olmaydi (ataylab), shuning uchun "sinov lid" va `/delete` so'rovlari BITO'da **qo'lda** tozalanadi.
 4. **Telegram/Meta serverlari xabarlarni ko'radi** (bot chatlari end-to-end shifrlanmagan). Maxfiy hujjatlarni (parol, karta) botga yubormaslikni mijozga eslatish tavsiya etiladi.
