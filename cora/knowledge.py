@@ -20,7 +20,7 @@ MODULES: Dict[str, Dict[str, Any]] = {
         "uz": "POS / Kassa", "ru": "POS / Касса", "tj": "POS / Хазина", "en": "POS / Cashier",
         "does": "kassa smenalari, to'lov turlari, chek, qaytarish, nasiya (bo'lib to'lash), kassir reytingi",
         "closes": "kassada o'g'irlik, smena oxirida pul to'g'ri kelmasligi, nasiya daftarda",
-        "fit": "do'kon, market, kafe",
+        "fit": "do'kon, market, apteka, kafe",
     },
     "warehouse": {
         "uz": "Ombor", "ru": "Склад", "tj": "Анбор", "en": "Warehouse",
@@ -181,6 +181,7 @@ PAINS: Dict[str, Dict[str, Any]] = {
 SECTORS = {
     "grocery": "oziq-ovqat do'koni / minimarket",
     "construction": "qurilish mollari",
+    "pharmacy": "apteka",
     "clothing": "kiyim-poyabzal",
     "distributor": "distribyutor / ulgurji",
     "production": "ishlab chiqarish (non, kolbasa, mebel, tikuv)",
@@ -193,6 +194,7 @@ SECTOR_EXTRA_MODULES = {
     "production": ["production", "warehouse", "finance"],
     "distributor": ["distribution", "warehouse", "staff"],
     "horeca": ["restaurant", "pos", "warehouse"],
+    "pharmacy": ["warehouse", "pos"],
     "grocery": ["pos", "warehouse"],
     "construction": ["warehouse", "pricing", "finance"],
     "clothing": ["warehouse", "pos", "pricing"],

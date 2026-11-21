@@ -59,7 +59,6 @@ Audit ham raqamsiz tugamaydi («yo'q», «keyinroq» o'tkazib yubormaydi); Claud
 Bot qayta ishga tushgandan keyin bosilgan eski tugma yoki muddati o'tgan tugma ham javobsiz qolmaydi — joriy savol qayta yuboriladi.
 
 **Pul formati:** har bir summa OLDIDA valyuta belgisi — dollar: `$500–1 500`, somoni: `Somoni 2 000` (ruscha `Сомони`, tojikcha `Сомонӣ`). Tugmalar, xabarlar, menejer kartasi, PDF audit/KP, analitika va BITO izohi hammasi shunday (`cora/money.py`); Claude rejimida model "500$" yoki "45 600 somoni" yozsa ham javob avtomatik to'g'rilanadi.
-**Sektorlar:** BITO dorixonaga (apteka) mos emas — tugmalardan, kalit so'zlardan va bilim bazasidan olib tashlangan. Mijoz "apteka" deb yozsa «Boshqa» bo'lib yoziladi va yozgani kartada ko'rinadi.
 
 **Boshlanish tili:** bot ochilganda ko'rinadigan tavsif va `/start` salomlashuvi **har doim tojik + rus** (mijozning Telegram tili inglizcha/o'zbekcha bo'lsa ham). Tugmalar: `🚀 Шурӯъ` (tojikcha) · `🚀 Начнём` (ruscha) · `O'zbekcha` · `English`.
 

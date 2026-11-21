@@ -555,7 +555,7 @@ def test_encrypted_columns_are_still_searchable_in_admin(tmp_path):
     from cora.secure import generate_fernet_key
     st = Store(":memory:", generate_fernet_key())
     d = st.get_or_create("telegram", "1", "Rustam Nazarov")
-    st.merge_slots(d["conv"]["id"], {"city": "Xo'jand", "sector": "grocery"})
+    st.merge_slots(d["conv"]["id"], {"city": "Xo'jand", "sector": "pharmacy"})
     st.get_or_create("telegram", "2", "Boshqa Odam")
     assert [r["id"] for r in kpi.list_convs(st, q="rustam")] == [d["conv"]["id"]]
     assert [r["id"] for r in kpi.list_convs(st, q="xo'jand")] == [d["conv"]["id"]]

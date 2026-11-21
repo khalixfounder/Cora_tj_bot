@@ -47,6 +47,7 @@ T: Dict[str, Dict[str, str]] = {
 }
 SECTOR_LABEL: Dict[str, Dict[str, str]] = {
     "grocery": {"uz": "Oziq-ovqat/market", "ru": "Продукты/магазин", "en": "Grocery/shop"}, "construction": {"uz": "Qurilish mollari", "ru": "Стройматериалы", "en": "Building materials"},
+    "pharmacy": {"uz": "Apteka", "ru": "Аптека", "en": "Pharmacy"},
     "clothing": {"uz": "Kiyim-poyabzal", "ru": "Одежда/обувь", "en": "Clothing/shoes"},
     "distributor": {"uz": "Ulgurji/distribyutor", "ru": "Опт/дистрибуция", "en": "Wholesale"}, "production": {"uz": "Ishlab chiqarish", "ru": "Производство", "en": "Production"},
     "horeca": {"uz": "Kafe/restoran", "ru": "Кафе/ресторан", "en": "Cafe/restaurant"}, "service": {"uz": "Xizmat", "ru": "Услуги", "en": "Services"},

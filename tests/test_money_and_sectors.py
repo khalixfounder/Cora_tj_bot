@@ -170,34 +170,33 @@ def test_llm_reply_and_buttons_are_normalized_even_if_the_model_breaks_the_rule(
     assert ctx.user_data["opts"] == ["$500–1 500", "$1 500–3 000"]                 # bosilganda javob sifatida ham shu yoziladi
 
 
-# ======================================================================= dorixona (BITO mos emas)
-def test_pharmacy_is_not_offered_anywhere():
-    assert "pharmacy" not in [k for k, _ in OPT["sector"]] and "pharmacy" not in SECTOR_WORDS
-    assert "pharmacy" not in SECTORS and "pharmacy" not in SECTOR_EXTRA_MODULES and "pharmacy" not in analytics.SECTOR_LABEL
-    labels = " ".join(v for _, lab in OPT["sector"] for v in lab.values())
-    assert not re.search(r"apteka|аптек|дорухона|дорихона|pharmac", labels, re.I)
-    assert "apteka" not in MODULES["pos"]["fit"].lower()
+# ======================================================================= apteka (dorixona) sektori QOLADI
+def test_pharmacy_stays_in_the_sector_list_and_the_knowledge_base():
+    assert "pharmacy" in [k for k, _ in OPT["sector"]] and "pharmacy" in SECTOR_WORDS and "pharmacy" in SECTORS and "pharmacy" in SECTOR_EXTRA_MODULES
+    labels = {lg: lab[lg] for k, lab in OPT["sector"] if k == "pharmacy" for lg in ("uz", "ru", "tj", "en")}
+    assert labels == {"uz": "💊 Apteka", "ru": "💊 Аптека", "tj": "💊 Дорухона", "en": "💊 Pharmacy"}
+    assert "apteka" in MODULES["pos"]["fit"].lower() and "pharmacy" in analytics.SECTOR_LABEL
     save = next(t for t in TOOLS if t["name"] == "save_profile")
-    assert "pharmacy" not in save["input_schema"]["properties"]["sector"]["enum"]
-    assert len(OPT["sector"]) == 8 and OPT["sector"][-1][0] == "other"             # tugmalar: 7 sektor + "Boshqa"
+    assert "pharmacy" in save["input_schema"]["properties"]["sector"]["enum"]
+    assert len(OPT["sector"]) == 9 and OPT["sector"][-1][0] == "other"
 
 
 @pytest.mark.parametrize("word", ["dorixona", "apteka", "аптека", "дорухона", "pharmacy"])
-def test_pharmacy_typed_by_a_client_is_recorded_as_other_with_the_typed_name(tmp_path, word):
+def test_pharmacy_words_typed_by_a_client_map_to_the_pharmacy_sector(tmp_path, word):
     tb, st, s = mk(tmp_path)
     d = st.get_or_create("telegram", "1", "M", "uz")
     cid = d["conv"]["id"]
     say(tb, cid, "salom")
     say(tb, cid, "Aziza")
     say(tb, cid, word)
-    sl = st.conv(cid)["slots"]
-    assert sl["sector"] == "other" and sl["business_name"] == word                  # menejer kartada yozilgan so'zni ko'radi
+    assert st.conv(cid)["slots"]["sector"] == "pharmacy"
 
 
-def test_old_conversations_with_the_removed_sector_still_render(tmp_path):
+def test_pharmacy_lead_is_reported_with_its_sector_and_modules(tmp_path):
     st = Store(":memory:")
     cid = make_lead(st)
     st.merge_slots(cid, {"sector": "pharmacy"})
+    text = report.build_report(st.conv(cid), st.contact_by_conv(cid), "uz", None, "telegram")
+    assert "apteka" in text and "Ombor" in text and "POS" in text
     st.update_conv(cid, reported_ts=time.time())
-    assert "pharmacy" in report.build_report(st.conv(cid), st.contact_by_conv(cid), "uz", None, "telegram")        # xato bermaydi
-    assert "CORA analitika" in analytics.format_text(analytics.compute(st, 0), "all", "uz")
+    assert "Apteka" in analytics.format_text(analytics.compute(st, 0), "all", "uz")

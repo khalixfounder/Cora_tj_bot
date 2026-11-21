@@ -177,6 +177,19 @@ T: Dict[str, Dict[str, str]] = {
         "tj": "Ташаккур, фикри шумо қабул шуд 🙏 Мо онро ҳатман ба назар мегирем.", "ru": "Спасибо, ваш отзыв принят 🙏 Мы обязательно учтём его.",
         "uz": "Rahmat, fikringiz qabul qilindi 🙏 Biz buni albatta hisobga olamiz.", "en": "Thank you, your feedback has been recorded 🙏 We will take it into account.",
     },
+    # Operator faol bo'lganda mijoz /start yoki «Boshlaymiz» bossa — jim qolmaymiz
+    "human_hold": {
+        "tj": "👨‍💼 Мутахассис ҳоло бо шумо дар тамос аст — паёмҳои шумо ба ӯ мерасанд. Баъд аз анҷоми сӯҳбат бо /start аудити нав оғоз кардан мумкин аст.",
+        "ru": "👨‍💼 Специалист сейчас на связи с вами — ваши сообщения передаются ему. После завершения диалога можно начать новый аудит через /start.",
+        "uz": "👨‍💼 Mutaxassis hozir siz bilan aloqada — yozganlaringiz unga yetkaziladi. Suhbat tugagach /start orqali yangi audit boshlashingiz mumkin.",
+        "en": "👨‍💼 A specialist is in touch with you now — your messages are passed to them. Once the chat is over you can start a new audit with /start.",
+    },
+    "handoff_again": {
+        "tj": "✅ Дархости шумо аллакай ба мутахассис фиристода шудааст — ба зудӣ бо шумо тамос мегирад 🤝",
+        "ru": "✅ Ваш запрос уже передан специалисту — он скоро свяжется с вами 🤝",
+        "uz": "✅ So'rovingiz allaqachon mutaxassisga yuborilgan — tez orada siz bilan bog'lanadi 🤝",
+        "en": "✅ Your request has already been passed to a specialist — they will contact you shortly 🤝",
+    },
     "stale_button": {
         "tj": "Тугма кӯҳна шуд — саволи ҷориро дубора мефиристам 👇",
         "ru": "Кнопка устарела — повторяю текущий вопрос 👇",

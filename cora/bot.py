@@ -32,7 +32,7 @@ from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton
 from telegram.constants import ChatAction, ParseMode
 from telegram.error import BadRequest, TelegramError
 from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
-                          MessageHandler, filters as F)
+                          MessageHandler, TypeHandler, filters as F)
 from telegram.request import HTTPXRequest
 
 from . import analytics, docs, filters, ics, report, scoring
@@ -71,6 +71,8 @@ SUPPORT_WELCOME = ("✅ <b>Support guruhi ulandi!</b>\n"
                    "⚙️ Guruhda mavzular (topic) bo'lsa: kerakli mavzuda <code>/topic leads</code> · <code>/topic operator</code> · <code>/topic ratings</code> "
                    "deb yozing (faqat menejer) — shu turdagi xabarlar o'sha mavzuga tushadi. Hozircha hammasi «General»ga keladi.")
 QUOTAS = {"img": 10, "doc": 10, "voice": 25}      # kuniga, bir mijozga
+HUMAN_IDLE = 30 * 60        # xodim shuncha vaqt jim bo'lsa — operator rejimi "faol emas" deb hisoblanadi (mijoz /start bilan qayta boshlay oladi)
+HANDOFF_GRACE = 10 * 60     # operator so'ralgandan keyin shuncha vaqt hali "kutilmoqda" (qayta so'rov takror ogohlantirmaydi)
 RESUME_PLACEHOLDER = "(the audit continues — see <state>.resume)"
 RESUME_NOTE_STALE = ("The client pressed an expired button (the bot was restarted). Briefly repeat your LAST question (same meaning, short) so they can answer it again. "
                      "Do not move on to a new topic.")
@@ -161,6 +163,7 @@ class CoraBot:
                    .request(HTTPXRequest(connection_pool_size=32, connect_timeout=20, read_timeout=30, write_timeout=30, pool_timeout=15))
                    .get_updates_request(HTTPXRequest(connect_timeout=20, read_timeout=40, write_timeout=30, pool_timeout=15)).build())
         self.bot = app.bot
+        app.add_handler(TypeHandler(Update, self._log_update), group=-1)      # kuzatuv: nima kelganini logda ko'rish (matn/ID yozilmaydi)
         app.add_handler(ChatMemberHandler(self.on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
         app.add_handler(MessageHandler(F.StatusUpdate.MIGRATE, self.on_migrate))
         app.add_handler(CommandHandler("support", self.cmd_support))
@@ -191,6 +194,23 @@ class CoraBot:
             jq.run_daily(self.job_digest, time=dt.time(19, 0, tzinfo=self.tz))
             jq.run_daily(self.job_maintenance, time=dt.time(3, 0, tzinfo=self.tz))
         return app
+
+    async def _log_update(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Har bir kelgan yangilanish: faqat TURI (callback nomi, buyruq) — mijoz matni va ID'lari logga yozilmaydi. "Tugma ishlamayapti" tekshiruvi uchun."""
+        try:
+            if update.callback_query:
+                kind = "callback:" + re.sub(r"[^a-z]", "", (update.callback_query.data or "").split(":")[0][:6])
+            elif update.my_chat_member:
+                kind = "my_chat_member"
+            elif update.message:
+                m = update.message
+                kind = ("command:" + re.sub(r"[^a-z]", "", ((m.text or "").split()[0][1:].split("@")[0].lower())[:10])) if (m.text or "").startswith("/") \
+                    else "contact" if getattr(m, "contact", None) else "text" if m.text else "media"
+            else:
+                kind = "other"
+            log.info("update %s", kind)
+        except Exception:  # noqa: BLE001 — kuzatuv hech qachon oqimni buzmasin
+            pass
 
     async def on_error(self, update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
         log.error("update failed: %s", type(context.error).__name__, exc_info=context.error)
@@ -327,6 +347,26 @@ class CoraBot:
             except BadRequest:
                 pass
         return await self._send(self.bot, chat_id, text, safe_html=True, **kw)
+
+    def _touch_staff(self, conv_id: int) -> None:
+        """Xodim shu suhbatda amal qildi (reply, 'Suhbatga kirish', 'Olaman', 'Bog'lanildi') — operator rejimi faol hisoblanadi."""
+        self.store.kv_set(f"staff:{conv_id}", str(time.time()))
+
+    def human_hold(self, cv: Dict[str, Any]) -> bool:
+        """Operator rejimi HOZIR faolmi: xodim yaqinda (30 daq) amal qilgan yoki operator so'rovi yangi (10 daq) — shunda bot aralashmaydi.
+        Aks holda operator rejimi 'qotib qolgan' hisoblanadi: mijoz /start yoki «Boshlaymiz» bilan qayta boshlay oladi."""
+        if not cv.get("human_mode") or cv.get("lead_status") in ("done", "rejected"):      # ish yopilgan (Bajarildi/Bog'lanildi/Rad) — operator rejimi tugagan
+            return False
+        now = time.time()
+        staff = float(self.store.kv_get(f"staff:{cv['id']}", "0") or 0)
+        return now - staff < HUMAN_IDLE or now - (cv.get("handoff_ts") or 0) < HANDOFF_GRACE
+
+    def _release_human(self, conv_id: int) -> None:
+        cv = self.store.conv(conv_id)
+        upd: Dict[str, Any] = {"human_mode": 0}
+        if cv and cv["status"] == "handed_off":
+            upd["status"] = "reported" if cv.get("reported_ts") else "active"
+        self.store.update_conv(conv_id, **upd)
 
     def _clear_handoff(self, conv_id: int) -> None:
         """Inson rejimini o'chiradi (suhbat qotib qolmasin). Yakunlangan/hisobot qilingan lid holati ('ready'/'reported') buzilmaydi."""
@@ -517,7 +557,10 @@ class CoraBot:
         repeats = cv["repeats"] + 1 if h == cv.get("last_hash") else 0
         self.store.update_conv(cv["id"], last_hash=h, repeats=repeats, reminder_stage=0)
         if cv.get("human_mode"):
-            return "relay"
+            if cv.get("lead_status") in ("done", "rejected") and not self.human_hold(cv):
+                self._release_human(cv["id"])                      # ish yopilgan, xodim faol emas: bot yana javob beradi (jim "uzatish" yo'q)
+            else:
+                return "relay"
         if cv.get("status") == "other" and cv.get("route") == "other" and repeats >= 3:
             return "silent"
         reason = filters.tech_spam(text, is_first=not self.store.history(cv["id"], 1), repeats=repeats)
@@ -546,6 +589,7 @@ class CoraBot:
         self.store.add_message(cv["id"], "assistant", text)
         await self.send_to_client(ct, text, remove_kb=True)
         await self.do_report(cv["id"], handoff_reason=reason)
+        self.store.kv_set(f"op_alert:{cv['id']}", str(time.time()))
         return True
 
     async def _operator_request(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any],
@@ -554,6 +598,8 @@ class CoraBot:
         async with self.locks[update.effective_chat.id]:
             if not ct.get("phone"):                                  # TELEFONSIZ operator ulanmaydi: avval raqam so'raladi
                 return await self._deliver(update, context, await self.start_phone_gate(ct, cv, reason), cv["id"], _resumed=True)
+            if cv.get("human_mode") and time.time() - float(self.store.kv_get(f"op_alert:{cv['id']}", "0") or 0) < HANDOFF_GRACE:
+                return await self._send(context.bot, update.effective_chat.id, tr("handoff_again", ct.get("lang")))     # allaqachon yuborilgan — jim emas, takror ogohlantirmaymiz
             if await self.handoff_now(ct, cv, reason):
                 return
             reply = await self.resume_reply(cv["id"], reason)
@@ -999,9 +1045,12 @@ class CoraBot:
         if uname in self.s.manager_usernames and self.s.manager_chat_id and update.effective_user.id != self.s.manager_chat_id:
             self.store.log("security", "manager_username_reuse", f"user:{update.effective_user.id}")   # username boshqa odamda — huquq berilmaydi
         ct, cv = self._ctx(update)
+        if self.human_hold(cv):                                       # xodim hozir suhbatda: jim emas — aytamiz, salomlashuv/audit boshlanmaydi
+            return await self._send(context.bot, update.effective_chat.id, tr("human_hold", ct.get("lang")))
         closed = cv.get("status") in ("ready", "reported", "rejected") or bool(cv.get("reported_ts") and cv.get("lead_status") in ("done", "rejected"))
         orphan = cv.get("status") == "handed_off" and not cv.get("manager_id")
-        if closed or orphan:
+        stale_human = bool(cv.get("human_mode"))                      # operator rejimi qotib qolgan (xodim faol emas) — /start qayta boshlaydi
+        if closed or orphan or stale_human:
             cv = self.store.new_conv(ct["id"])        # /start = qayta boshlash (yakunlangan/yopilgan yoki hech kim olmagan operator suhbati)
         text = greet_start()                           # BOSHLANISH HAR DOIM tojik + rus (boshqa tilni mijoz tugma bilan tanlaydi)
         ab = (self.kb.data.get("ab_tests") or {}).get("greeting") or {}
@@ -1304,7 +1353,10 @@ class CoraBot:
 
         if data == "go" or data.startswith("go:"):
             if busy:
-                return
+                if self.human_hold(cv):                               # xodim faol: tushuntiramiz (avval jimgina e'tiborsiz qoldirilardi)
+                    return await self._send(context.bot, update.effective_chat.id, tr("human_hold", lang))
+                self._release_human(cv["id"])                         # qotib qolgan operator rejimi: yangi audit
+                cv = self.store.new_conv(ct["id"])
             if ":" in data:                              # "go:tj" / "go:ru" — boshlash VA tilni belgilash
                 code = data.split(":", 1)[1]
                 if code not in LANGS:
@@ -1525,6 +1577,7 @@ class CoraBot:
             if cv.get("manager_id") and cv["manager_id"] != uid:
                 return await q.answer(f"Allaqachon olingan: {cv.get('manager_name')}", show_alert=True)
             self.store.update_conv(conv_id, **take)
+            self._touch_staff(conv_id)
             self.crm.emit("lead.claimed", self.store.conv(conv_id), ct, self.s.public_base_url)
             await q.answer("✅")
             await self.refresh_card(conv_id)                  # holat kartaning o'zida yangilanadi (alohida xabar yo'q)
@@ -1542,6 +1595,7 @@ class CoraBot:
             if not cv.get("manager_id"):
                 upd.update(take)
             self.store.update_conv(conv_id, **upd)
+            self._touch_staff(conv_id)
             sid = self.store.add_service(conv_id, cv.get("handoff_ts") or cv.get("reported_ts"), uid, who) if first else None
             self.crm.emit("lead.contacted", self.store.conv(conv_id), ct, self.s.public_base_url)
             await q.answer("📞 Bog'lanildi — mijozdan baho so'raladi" if first else "📞")
@@ -1558,6 +1612,7 @@ class CoraBot:
         elif action == "join":
             self.store.update_conv(conv_id, manager_id=uid, manager_name=who, claimed_ts=cv.get("claimed_ts") or now,
                                    human_mode=1, status="handed_off", last_bot_ts=now)
+            self._touch_staff(conv_id)
             await q.answer("💬 Bot to'xtadi — mijozga yozish uchun shu kartaga reply qiling")
             await self.send_to_client(ct, tr("human_joined", ct.get("lang")))
             await self.refresh_card(conv_id)
@@ -1661,6 +1716,7 @@ class CoraBot:
             return
         self.store.add_message(cv["id"], "assistant", f"[manager] {text}")
         self.store.update_conv(cv["id"], last_bot_ts=time.time())
+        self._touch_staff(cv["id"])
         self.store.log(f"manager:{m.from_user.id}", "manager_reply", str(cv["id"]))
         if joined or claim:
             await self.refresh_card(cv["id"])                    # kartada "suhbatda · xodim" holati

@@ -195,12 +195,14 @@ def test_button_presses_while_a_manager_is_in_the_chat_go_to_the_manager(tmp_pat
     say(cora, ctx, "Rustam")
     cid = st.get_or_create("telegram", "5")["conv"]["id"]
     st.update_conv(cid, human_mode=1, status="handed_off", manager_id=900)
+    cora._touch_staff(cid)                                                # xodim hozir suhbatda
     run(cora.on_callback(tg_user_cb("b:1"), ctx))
     assert not st.conv(cid)["slots"].get("sector")                       # bot tugmani "javob" deb olmadi
     assert any(c == -100 and "Qurilish" in t for c, t, _ in cora.bot.sent)
     n = len(cora.bot.sent)
-    run(cora.on_callback(tg_user_cb("go"), ctx))                         # eski "Boshlaymiz" ham e'tiborsiz
-    assert len(cora.bot.sent) == n
+    run(cora.on_callback(tg_user_cb("go"), ctx))                         # eski "Boshlaymiz": jim emas — xodim suhbatda ekanini aytadi, audit boshlanmaydi
+    assert len(cora.bot.sent) == n + 1 and "Mutaxassis hozir siz bilan aloqada" in cora.bot.sent[-1][1]
+    assert not st.get_or_create("telegram", "5")["conv"]["slots"].get("sector")
 
 
 # ======================================================================= bitta karta + holat

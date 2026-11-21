@@ -113,6 +113,7 @@ OPT: Dict[str, List[Tuple[str, Dict[str, str]]]] = {
     "sector": [
         ("grocery", L("🛒 Oziq-ovqat / market", "🛒 Продукты / магазин", "🛒 Хӯрокворӣ / мағоза", "🛒 Grocery / shop")),
         ("construction", L("🧱 Qurilish mollari", "🧱 Стройматериалы", "🧱 Маводи сохтмон", "🧱 Building materials")),
+        ("pharmacy", L("💊 Apteka", "💊 Аптека", "💊 Дорухона", "💊 Pharmacy")),
         ("clothing", L("👗 Kiyim-poyabzal", "👗 Одежда / обувь", "👗 Либос / пойафзол", "👗 Clothing / shoes")),
         ("distributor", L("🚚 Ulgurji / distribyutor", "🚚 Опт / дистрибуция", "🚚 Яклухт / дистрибютор", "🚚 Wholesale / distribution")),
         ("production", L("🏭 Ishlab chiqarish", "🏭 Производство", "🏭 Истеҳсолот", "🏭 Production")),
@@ -184,6 +185,7 @@ PAIN_ICON = {"stock_theft": "📦", "cash_control": "💵", "credit": "📒", "p
 OPT["pains"] = [(k, {l: f"{PAIN_ICON[k]} {PAINS[k][l]}" for l in LANGS}) for k in PAINS]
 
 SECTOR_WORDS = {
+    "pharmacy": ("dorixona", "apteka", "аптек", "дорухона", "дорихона", "pharm"),
     "grocery": ("market", "do'kon", "dokon", "oziq", "бақол", "магазин", "продукт", "мағоза", "хӯрок", "grocery", "shop", "minimarket"),
     "construction": ("qurilish", "стройматериал", "сохтмон", "building", "construction", "стройка"),
     "clothing": ("kiyim", "poyabzal", "одежд", "обув", "либос", "пойафзол", "clothing", "shoes", "fashion"),
