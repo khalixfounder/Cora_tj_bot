@@ -1,0 +1,25 @@
+{
+  "_readme": "ADMIN BILIM BAZASI. Bot narx, muddat, keys va koeffitsientlarni FAQAT shu yerdan aytadi. null = Cora hali tasdiqlamagan -> bot 'mutaxassisimizga o'tkazaman' deydi. O'zgarishlar darhol kuchga kiradi.",
+  "packages": {
+    "start":      {"direction": "POS + ombor, 1 filial, asosiy o'qitish",                         "budget_usd": [500, 1500],   "price_usd": null, "price_somoni": null},
+    "biznes":     {"direction": "+ moliya, CRM, nasiya, 2-3 filial, ma'lumot ko'chirish",         "budget_usd": [1500, 3000],  "price_usd": null, "price_somoni": null},
+    "pro":        {"direction": "+ ishlab chiqarish yoki distribyutsiya, KPI, to'liq joriy etish", "budget_usd": [3000, 7000],  "price_usd": null, "price_somoni": null},
+    "enterprise": {"direction": "To'liq raqamli transformatsiya: barcha modullar, integratsiyalar, jarayonlar auditi, 3 oylik hamrohlik", "budget_usd": [7000, 15000], "price_usd": null, "price_somoni": null}
+  },
+  "implementation_time": null,
+  "fiscal_tax_tj": null,
+  "technical_faq": {"offline_mode": null},
+  "cases": [],
+  "promo": {"enabled": false, "text": {"uz": "", "ru": "", "tj": "", "en": ""}},
+  "contacts": {"telegram": "@bito_tajikistan"},
+  "working_hours": {"start": "09:00", "end": "18:00", "days": [1, 2, 3, 4, 5, 6]},
+  "costs": {"license_year_somoni": null, "implementation_somoni": null, "hardware_somoni": null},
+  "labor": {"hourly_somoni": null},
+  "reduction_k": {"approved": false, "pessimistic": null, "base": null, "optimistic": null},
+  "benchmarks": {
+    "approved": false,
+    "sectors": {
+      "grocery": {"margin": null, "loss_share": null, "stockout_share": null, "manual_hours_month": null}
+    }
+  }
+}

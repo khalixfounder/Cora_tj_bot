@@ -1,0 +1,147 @@
+"""Lid/buyurtmalarni tashqi tizimlarga yuborish: BITO CRM (asosiy) + ixtiyoriy universal webhook. Ishonchli navbat (outbox).
+
+Webhook qabul qiluvchi dastur JSON oladi:
+  POST CRM_WEBHOOK_URL   Headers: X-Cora-Event, X-Cora-Signature: sha256=<HMAC(secret, body)>
+Yuborish muvaffaqiyatsiz bo'lsa — outbox'da qoladi va eksponensial kechikish bilan qayta uriniladi (8 marta).
+Tashqariga ketadigan BARCHA mijoz matnlari tozalanadi (boshqaruv/ko'rinmas belgilar, HTML, uzunlik).
+"""
+from __future__ import annotations
+
+import hashlib
+import hmac
+import json
+import logging
+from typing import Any, Dict, List, Optional
+
+import httpx
+
+from .bito import BITO_EVENTS, BitoError, BitoSink
+from .knowledge import MODULES, digital_maturity, package_for_budget, recommend_modules
+from .secure import clean_field, clean_text, normalize_phone, redact
+
+log = logging.getLogger("cora.crm")
+
+
+def sign(secret: str, body: bytes) -> str:
+    return "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest()
+
+
+def _url(s: Any) -> Optional[str]:
+    s = clean_field(s, 200)
+    return s if s.startswith(("https://", "http://")) else None
+
+
+def build_payload(event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: str = "") -> Dict[str, Any]:
+    s = cv["slots"]
+    tier = cv.get("tier") or "?"
+    mods = recommend_modules(s)
+    due = {"A": 15, "B": 24 * 60}.get(tier)
+    calc = s.get("calc") or {}
+    city, sector = clean_field(s.get("city"), 80), clean_field(s.get("sector"), 40)
+    phone = normalize_phone(ct.get("phone"))
+    return {
+        "event": event,
+        "conversation_id": cv["id"],
+        "idempotency_key": f"cora-conv-{cv['id']}-{event}",
+        "customer": {
+            "name": clean_field(s.get("name") or ct.get("name"), 80) or None,
+            "phone": f"+{phone}" if phone else None, "language": ct.get("lang"),
+            "channel": ct.get("channel"), "external_id": ct.get("ext_id"),
+            "business_name": clean_field(s.get("business_name"), 100) or None,
+            "instagram_url": _url(s.get("instagram_url")), "city": city or None,
+        },
+        "order": {
+            "status": "new_lead", "title": f"CORA lead #{cv['id']} — {sector or '?'}, {city or '?'}", "source": ct.get("channel"),
+            "tier": tier, "score": cv.get("score"), "tags": [clean_field(t, 40) for t in (cv.get("tags") or [])],
+            "package": package_for_budget(s.get("budget_range")), "budget_range_usd": s.get("budget_range"),
+            "budget_exact_usd": s.get("budget_exact_usd"), "recommended_modules": mods,
+            "recommended_modules_names": [MODULES[m]["en"] for m in mods],
+        },
+        "task": ({"title": f"Call CORA lead #{cv['id']}", "due_in_minutes": due, "priority": "high" if tier == "A" else "normal"}
+                 if due else None),
+        "audit": {
+            "maturity_index": digital_maturity(s), "pains": [clean_field(p, 40) for p in (s.get("pains") or [])],
+            "goal": clean_text(s.get("goal_text"), 300) or None, "goal_confirmed": s.get("goal_confirmed"),
+            "urgency": s.get("urgency"), "decision_maker": s.get("decision_maker"),
+            "branches": s.get("branches"), "employees": s.get("employees"), "warehouses": s.get("warehouses"),
+            "sku_count": s.get("sku_count"), "current_system": s.get("current_system"),
+            "annual_loss_somoni_display": calc.get("annual_loss_display"), "base_gain_somoni_display": calc.get("base_gain_display"),
+            "quotes": [clean_text(q, 200) for q in (s.get("quotes") or [])],
+            "clarify_at_demo": [clean_text(n, 200) for n in (s.get("manager_notes") or [])], "psycho": s.get("psycho"),
+        },
+        "calendar": ({"demo_text": clean_field(cv.get("demo_time"), 80), "demo_iso": clean_field(s.get("demo_iso"), 30) or None}
+                     if cv.get("demo_time") else None),
+        "conversation_url": f"{base_url}/admin/conv/{cv['id']}" if base_url else None,
+        "manager": {"id": cv.get("manager_id"), "name": cv.get("manager_name")} if cv.get("manager_id") else None,
+    }
+
+
+class Crm:
+    def __init__(self, store, url: str = "", secret: str = "",  # nosec B107
+                 client: Optional[httpx.AsyncClient] = None,
+                 bito: Optional[BitoSink] = None):
+        self.store, self.url, self.secret, self.bito = store, url, secret, bito
+        self.client = client or httpx.AsyncClient(timeout=15, follow_redirects=False)
+        self.last_results: List[Dict[str, Any]] = []
+        if url and not url.startswith("https://") and "localhost" not in url and "127.0.0.1" not in url:
+            log.warning("CRM_WEBHOOK_URL https emas — mijoz telefon raqami ochiq uzatiladi!")
+
+    @property
+    def bito_enabled(self) -> bool:
+        return bool(self.bito and self.bito.enabled)
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.url) or self.bito_enabled
+
+    def emit(self, event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: str = "") -> Optional[int]:
+        if not self.enabled:
+            return None
+        payload = build_payload(event, cv, ct, base_url)
+        first: Optional[int] = None
+        if self.url:
+            first = self.store.enqueue(event, payload, "webhook", cv["id"])
+        if self.bito_enabled and event in BITO_EVENTS:
+            i = self.store.enqueue(event, payload, "bito", cv["id"])
+            first = first if first is not None else i
+        return first
+
+    async def flush(self) -> int:
+        """Navbatdagi yuborilmaganlarni jo'natadi. Qaytadi: muvaffaqiyatli soni (tafsilot: self.last_results)."""
+        self.last_results = []
+        if not self.enabled:
+            return 0
+        ok_n = 0
+        for row in self.store.due_outbox():
+            sink = row.get("sink") or "webhook"
+            if sink == "bito":
+                if not self.bito_enabled:
+                    continue
+                try:
+                    res = await self.bito.push(row["payload"])
+                except BitoError as e:
+                    if e.soft:
+                        continue            # circuit breaker: urinish hisoblanmaydi
+                    log.warning("BITO yozish xatosi (lid #%s): %s", row.get("conv_id"), e)
+                    self.store.outbox_result(row["id"], False, str(e), dead=not e.retryable)
+                    continue
+                self.store.outbox_result(row["id"], True)
+                self.store.log("bito", "lead_synced", f"conv:{row.get('conv_id')}",
+                               {"order_created": res.get("order_created"), "tasks": res.get("tasks")})
+                self.last_results.append(dict(res, sink="bito"))
+                ok_n += 1
+                continue
+            if not self.url:
+                continue
+            body = json.dumps(row["payload"], ensure_ascii=False, default=str).encode()
+            headers = {"Content-Type": "application/json", "X-Cora-Event": row["event"]}
+            if self.secret:
+                headers["X-Cora-Signature"] = sign(self.secret, body)
+            try:
+                r = await self.client.post(self.url, content=body, headers=headers)
+                good = 200 <= r.status_code < 300
+                self.store.outbox_result(row["id"], good, "" if good else f"HTTP {r.status_code}")
+                ok_n += good
+            except httpx.HTTPError as e:
+                self.store.outbox_result(row["id"], False, f"{type(e).__name__}: {redact(e)}")
+        return ok_n

@@ -1,0 +1,24 @@
+.env
+.env.*
+!.env.example
+.venv/
+__pycache__/
+*.pyc
+*.db
+*.db-*
+*.sqlite*
+*.bak
+*.tmp
+.pytest_cache/
+.coverage
+htmlcov/
+data/*.db*
+# --- ish vaqtidagi fayllar va maxfiy/shaxsiy ma'lumot (HECH QACHON repoga tushmasin) ---
+data/bot.log*
+data/bot.pid
+.cursor/
+Claude outputs/
+*.xlsx
+*.xlsm
+*.csv
+.DS_Store

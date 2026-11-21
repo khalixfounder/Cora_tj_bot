@@ -1,0 +1,1762 @@
+"""Telegram shlyuzi + kanalga bog'liq bo'lmagan oqim (triage, hisobot, handoff, menejer amallari).
+
+Instagram/Messenger (meta.py) ham shu sinfning triage / relay_to_managers / handoff_now / do_report metodlaridan foydalanadi.
+
+XAVFSIZLIK (qisqacha):
+  * menejer amallari faqat menejer guruhida VA faqat ruxsat etilgan foydalanuvchilarga (MANAGER_USER_IDS yoki guruh adminlari);
+  * callback ma'lumotlari ishonchsiz deb hisoblanadi (tur/oraliq/oq ro'yxat tekshiruvi);
+  * bot begona guruhga qo'shilsa — avtomatik chiqib ketadi; botlardan kelgan xabarlar e'tiborsiz;
+  * spam/haqorat/injection/flood — "strike" va avtomatik bloklash; kunlik rasm/fayl/ovoz kvotalari;
+  * kirish matni tozalanadi (ko'rinmas belgilar), menejerga HTML-xavfsiz (qo'sh escape yo'q) yetkaziladi.
+"""
+from __future__ import annotations
+
+import asyncio
+import base64
+import dataclasses
+import datetime as dt
+import functools
+import hashlib
+import logging
+import os
+import re
+import tempfile
+import time
+from collections import defaultdict
+from types import SimpleNamespace
+from typing import Any, Dict, List, Optional, Tuple
+from zoneinfo import ZoneInfo
+
+from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup,
+                      ReplyKeyboardRemove, Update)
+from telegram.constants import ChatAction, ParseMode
+from telegram.error import BadRequest, TelegramError
+from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
+                          MessageHandler, filters as F)
+from telegram.request import HTTPXRequest
+
+from . import analytics, docs, filters, ics, report, scoring
+from .bito import BitoSink
+from .brain import Brain, Reply, to_telegram_html
+from .config import Settings
+from .crm import Crm
+from .i18n import LANG_BUTTONS, LANGS, greet_start, lang_from_telegram, tr
+from .knowledge import AdminKB
+from .profile import setup_manager_menu
+from .secure import clean_field, clean_text, normalize_phone
+from .store import Store
+from .stt import Stt, SttError
+
+log = logging.getLogger("cora.bot")
+CHANNEL = "telegram"
+MAX_FILE = 8 * 1024 * 1024
+MAX_PHOTO = 5 * 1024 * 1024
+DOC_EXT = (".xlsx", ".xlsm", ".csv", ".txt")
+MG_ACTIONS = {"claim", "join", "ask", "rej", "rr", "kp", "kps", "done", "pend", "back", "show", "cont"}
+REJECT_REASONS = {"price", "unfit", "spam", "other"}
+AN_PERIODS = ("today", "7", "30", "all", "pending")
+NOTIFY_MODES = ("all", "a", "q")                  # 🔔 hammasi ovozli · 🟢 faqat A-lid/operator ovozli · 🌙 hammasi ovozsiz
+USERNAME_RE = re.compile(r"[A-Za-z][A-Za-z0-9_]{3,31}")
+MANAGER_ONLY = {"kp", "kps", "rej", "rr", "ask"}          # Support guruhida faqat menejerning o'zi bosadigan amallar (mijozga KP, rad etish, botni qayta yozdirish)
+SUPPORT_KINDS = ("leads", "operator", "ratings")        # guruh mavzulari (topic) turlari: /topic <tur>
+SUPPORT_WELCOME = ("✅ <b>Support guruhi ulandi!</b>\n"
+                   "Endi hamma narsa shu yerga tushadi: mijoz «operator» desa — so'rov, har bir yangi lid kartasi va mijoz yozgan xabarlar.\n\n"
+                   "🙋 <b>Men olaman</b> — so'rovni o'zingizga oling\n"
+                   "💬 <b>Suhbatga kirish</b> — bot to'xtaydi; mijozga yozish uchun kartaga (yoki mijoz xabariga) <b>reply</b> qiling\n"
+                   "📞 <b>Bog'lanildi</b> — mijoz bilan bog'langaningizdan keyin bosing: mijozdan <b>1–5 baho</b> so'raladi, natija shu yerga yoziladi "
+                   "(1–2 baho bo'lsa mijoz sababini yozadi)\n"
+                   "✅ <b>Bajarildi</b> — oddiy lid ishi tugadi\n"
+                   "📊 /pending — kutilayotganlar\n"
+                   "🔒 KP yuborish, rad etish va «Qayta yozish» faqat menejerga.\n\n"
+                   "⚙️ Guruhda mavzular (topic) bo'lsa: kerakli mavzuda <code>/topic leads</code> · <code>/topic operator</code> · <code>/topic ratings</code> "
+                   "deb yozing (faqat menejer) — shu turdagi xabarlar o'sha mavzuga tushadi. Hozircha hammasi «General»ga keladi.")
+QUOTAS = {"img": 10, "doc": 10, "voice": 25}      # kuniga, bir mijozga
+RESUME_PLACEHOLDER = "(the audit continues — see <state>.resume)"
+RESUME_NOTE_STALE = ("The client pressed an expired button (the bot was restarted). Briefly repeat your LAST question (same meaning, short) so they can answer it again. "
+                     "Do not move on to a new topic.")
+RESUME_NOTE = ("The conversation was paused because a human handoff was requested but nobody could take it yet; the client was already told that a "
+               "specialist will reach out later. Continue the audit with ONE short, warm question about the most valuable missing slot. "
+               "Do not promise that a human is joining now and do not request a handoff again.")
+NOTIFY_LABELS: Dict[str, Dict[str, str]] = {
+    "uz": {"title": "🔔 Bildirishnomalar", "now": "Hozir", "all": "🔔 Har bir lid ovoz bilan", "a": "🟢 Faqat A-lid va operator so'rovi ovoz bilan",
+           "q": "🌙 Hammasi ovozsiz (kunlik xulosa 19:00)",
+           "hint": "Kartalar baribir shu chatda turadi — ovozsiz rejimda faqat telefon jiringlamaydi. Operator kutayotgan mijoz har doim ovoz bilan keladi."},
+    "ru": {"title": "🔔 Уведомления", "now": "Сейчас", "all": "🔔 Каждый лид со звуком", "a": "🟢 Со звуком только A-лиды и запросы оператора",
+           "q": "🌙 Всё без звука (сводка дня в 19:00)",
+           "hint": "Карточки всё равно остаются в этом чате — в тихом режиме просто не звонит телефон. Клиент, ожидающий оператора, приходит всегда со звуком."},
+    "en": {"title": "🔔 Notifications", "now": "Now", "all": "🔔 Every lead with sound", "a": "🟢 Sound only for A-leads and operator requests",
+           "q": "🌙 Everything silent (daily summary at 19:00)",
+           "hint": "Cards still stay in this chat — silent mode only stops the phone from ringing. A client waiting for an operator always comes with sound."},
+}
+
+
+def _esc(s: str) -> str:
+    return (s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+class _Ignore(Exception):
+    """Bloklangan/bot foydalanuvchi — hech narsa qilmaymiz."""
+
+
+def guarded(fn):
+    @functools.wraps(fn)
+    async def wrapper(self, update, context):
+        try:
+            return await fn(self, update, context)
+        except _Ignore:
+            return None
+    return wrapper
+
+
+def parse_mg(data: str) -> Optional[Tuple[str, int, List[str]]]:
+    """'mg:<amal>:<conv_id>[:...]' — oq ro'yxat va tur tekshiruvi. Yaroqsiz bo'lsa None."""
+    parts = (data or "").split(":")
+    if len(parts) < 3 or parts[0] != "mg" or parts[1] not in MG_ACTIONS or not parts[2].isdigit():
+        return None
+    if len(parts) != (4 if parts[1] == "rr" else 3):          # qat'iy uzunlik: ortiqcha segmentlar rad etiladi
+        return None
+    cid = int(parts[2])
+    if not (0 < cid < 2 ** 31):
+        return None
+    if parts[1] == "rr" and parts[3] not in REJECT_REASONS:
+        return None
+    return parts[1], cid, parts[3:]
+
+
+class CoraBot:
+    def __init__(self, settings: Settings, store: Store, kb: AdminKB, brain: Brain,
+                 crm: Optional[Crm] = None, stt: Optional[Stt] = None):
+        self.s, self.store, self.kb, self.brain = settings, store, kb, brain
+        self.crm = crm or Crm(store, settings.crm_webhook_url, settings.crm_webhook_secret, bito=BitoSink(settings, store))
+        self.stt = stt or Stt(settings.openai_key)
+        self.limiter = filters.RateLimiter()
+        self.locks: Dict[Any, asyncio.Lock] = defaultdict(asyncio.Lock)
+        self.fwd_map: Dict[int, int] = {}      # menejer guruhidagi xabar id -> conv_id
+        self.tz = ZoneInfo(settings.tz)
+        self.bot = None                        # build() da to'ladi
+        self.meta = None                       # MetaGateway (server.py ulaydi)
+        self._flood: Dict[str, int] = defaultdict(int)
+        self._admins: set = set()
+        self._admins_ts = 0.0
+        self._relay_buf: Dict[int, List[str]] = defaultdict(list)     # menejerga yetkazilmagan mijoz xabarlari (bitta xabarga yig'iladi)
+        self._relay_tasks: Dict[int, "asyncio.Future"] = {}
+        self._bg: set = set()                                         # fon vazifalari (typing, tugma "soati") — GC'dan saqlanadi
+        self.fwd_support: Dict[Tuple[int, int], int] = {}             # (Support guruhi, xabar id) -> conv_id
+        self.mode = getattr(brain, "mode", "llm")
+        # avval ulangan (juftlangan) menejer chati — qayta ishga tushganda ham saqlanadi
+        paired = int(store.kv_get("manager_chat_id", "0") or 0)
+        if not self.s.manager_chat_id and paired:
+            self.s = dataclasses.replace(self.s, manager_chat_id=paired)
+        sup = int(store.kv_get("support_chat_id", "0") or 0)           # ulangan Support guruhi qayta ishga tushganda ham saqlanadi
+        if not self.s.support_chat_id and sup:
+            self.s = dataclasses.replace(self.s, support_chat_id=sup)
+
+    # ------------------------------------------------------------------ app
+    def build(self, bot=None) -> Application:
+        builder = Application.builder().concurrent_updates(True)
+        if bot is not None:
+            app = builder.bot(bot).build()
+        else:   # sekin tarmoqlar uchun kengaytirilgan vaqt chegaralari (standart 5 s yetmaydi)
+            app = (builder.token(self.s.telegram_token)
+                   .request(HTTPXRequest(connection_pool_size=32, connect_timeout=20, read_timeout=30, write_timeout=30, pool_timeout=15))
+                   .get_updates_request(HTTPXRequest(connect_timeout=20, read_timeout=40, write_timeout=30, pool_timeout=15)).build())
+        self.bot = app.bot
+        app.add_handler(ChatMemberHandler(self.on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
+        app.add_handler(MessageHandler(F.StatusUpdate.MIGRATE, self.on_migrate))
+        app.add_handler(CommandHandler("support", self.cmd_support))
+        app.add_handler(CommandHandler("topic", self.cmd_topic))
+        app.add_handler(CommandHandler("start", self.cmd_start))
+        for code in ("tj", "ru", "uz", "en"):
+            app.add_handler(CommandHandler(code, self.cmd_lang))
+        app.add_handler(CommandHandler("operator", self.cmd_operator))
+        app.add_handler(CommandHandler("delete", self.cmd_delete))
+        app.add_handler(CommandHandler("help", self.cmd_help))
+        app.add_handler(CommandHandler(["analytics", "stats"], self.cmd_analytics))
+        app.add_handler(CommandHandler("pending", self.cmd_pending))
+        app.add_handler(CommandHandler("settings", self.cmd_settings))
+        app.add_handler(CommandHandler("status", self.cmd_status))
+        app.add_handler(CallbackQueryHandler(self.on_callback))
+        app.add_handler(MessageHandler(F.CONTACT, self.on_contact))
+        app.add_handler(MessageHandler(F.PHOTO, self.on_photo))
+        app.add_handler(MessageHandler(F.Document.ALL, self.on_document))
+        app.add_handler(MessageHandler(F.VOICE | F.AUDIO | F.VIDEO_NOTE, self.on_voice))
+        app.add_handler(MessageHandler(F.TEXT & ~F.COMMAND, self.on_text))
+        app.add_error_handler(self.on_error)
+        jq = app.job_queue
+        if jq:
+            jq.run_repeating(self.job_silence, interval=300, first=60)
+            jq.run_repeating(self.job_reminders, interval=600, first=120)
+            jq.run_repeating(self.job_crm, interval=60, first=20)
+            jq.run_repeating(self.job_handoff_timeout, interval=120, first=90)
+            jq.run_daily(self.job_digest, time=dt.time(19, 0, tzinfo=self.tz))
+            jq.run_daily(self.job_maintenance, time=dt.time(3, 0, tzinfo=self.tz))
+        return app
+
+    async def on_error(self, update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
+        log.error("update failed: %s", type(context.error).__name__, exc_info=context.error)
+
+    # ------------------------------------------------------------- helpers
+    def _ctx(self, update: Update):
+        u = update.effective_user
+        if u is None or getattr(u, "is_bot", False):
+            raise _Ignore()
+        name = clean_field(getattr(u, "full_name", ""), 80)
+        data = self.store.get_or_create(CHANNEL, str(u.id), name, lang_from_telegram(getattr(u, "language_code", None)))
+        ct, cv = data["contact"], data["conv"]
+        if self.store.is_blocked(ct["id"]):
+            raise _Ignore()
+        un = getattr(u, "username", None)
+        if un and USERNAME_RE.fullmatch(un) and un != ct.get("username"):      # menejer kartasida @username ko'rinsin (faqat qat'iy tekshirilgan)
+            self.store.update_contact(ct["id"], username=un)
+            ct = dict(ct, username=un)
+        return ct, cv
+
+    def _is_manager_chat(self, update: Update) -> bool:
+        c = update.effective_chat
+        return bool(c and self.s.manager_chat_id and c.id == self.s.manager_chat_id)
+
+    def _group_manager_chat(self, update: Update) -> bool:
+        """Menejer GURUHI (manfiy ID): mijoz buyruqlari u yerda e'tiborsiz. Shaxsiy menejer chatida esa egasi botni mijoz sifatida sinab ko'ra oladi."""
+        return self._is_manager_chat(update) and self.s.manager_chat_id < 0
+
+    def _try_pair(self, update: Update) -> bool:
+        """MANAGER_USERNAMES dagi foydalanuvchi shaxsiy chatda /start bossa — menejer sifatida ulanadi (faqat bir marta).
+        Ulangandan keyin faqat RAQAMLI ID bo'yicha tanib olinadi: username'ni keyin boshqa odam egallasa ham huquq olmaydi."""
+        u, chat = update.effective_user, update.effective_chat
+        if self.s.manager_chat_id or not u or getattr(u, "is_bot", False) or chat.type != "private":
+            return False
+        uname = (getattr(u, "username", None) or "").lower()
+        if not uname or uname not in self.s.manager_usernames:
+            return False
+        self.store.kv_set("manager_chat_id", str(chat.id))
+        self.s = dataclasses.replace(self.s, manager_chat_id=chat.id)
+        self.store.log("security", "manager_paired", f"user:{u.id}", {"username": uname})
+        return True
+
+    async def _manager_ok(self, user_id: int) -> bool:
+        """Menejer amali: MANAGER_USER_IDS berilgan bo'lsa — faqat shular; aks holda guruh ADMINLARI. Xato bo'lsa — rad (fail-closed)."""
+        if self.s.manager_chat_id > 0:                      # shaxsiy chat: menejer = shu chat egasi (raqamli ID)
+            return user_id == self.s.manager_chat_id
+        if self.s.manager_user_ids:
+            return user_id in self.s.manager_user_ids
+        now = time.time()
+        if now - self._admins_ts > 300:
+            try:
+                admins = await self.bot.get_chat_administrators(self.s.manager_chat_id)
+                self._admins = {a.user.id for a in admins}
+                self._admins_ts = now
+            except Exception as e:  # noqa: BLE001
+                log.warning("guruh adminlarini olib bo'lmadi: %s", type(e).__name__)
+                self._admins, self._admins_ts = set(), now - 240      # 60 soniyadan keyin qayta uriniladi
+        return user_id in self._admins
+
+    def _quota(self, ct: Dict[str, Any], key: str) -> bool:
+        day = dt.date.today().isoformat()
+        k = f"q:{key}:{ct['id']}:{day}"
+        n = int(self.store.kv_get(k, "0") or 0)
+        if n >= QUOTAS[key]:
+            return False
+        self.store.kv_set(k, str(n + 1))
+        return True
+
+    async def _send(self, bot, chat_id: int, text: str, safe_html: bool = False, plain: bool = False, **kw):
+        """Odatda model matni (to_telegram_html bilan tozalanadi). safe_html=True: allaqachon xavfsiz HTML (hisobot).
+        plain=True: formatsiz (menejer/mijozning erkin matni)."""
+        if plain:
+            return await bot.send_message(chat_id, text, **kw)
+        body = text if safe_html else to_telegram_html(text)
+        try:
+            return await bot.send_message(chat_id, body, parse_mode=ParseMode.HTML, **kw)
+        except BadRequest:
+            return await bot.send_message(chat_id, re.sub(r"<[^>]+>", "", body), **kw)
+
+    async def _alert_once(self, key: str, text: str, hours: float = 6) -> None:
+        if not self.s.manager_chat_id:
+            return
+        k = f"alert:{key}"
+        last = float(self.store.kv_get(k, "0") or 0)
+        if time.time() - last < hours * 3600:
+            return
+        self.store.kv_set(k, str(time.time()))
+        try:
+            await self._send(self.bot, self.s.manager_chat_id, text, plain=True)
+        except TelegramError as e:
+            log.warning("alert yuborilmadi: %s", type(e).__name__)
+
+    async def send_to_client(self, ct: Dict[str, Any], text: str, remove_kb: bool = False, plain: bool = False) -> bool:
+        """Kanalga qarab mijozga yuboradi. Meta 24 soatlik oynasi yopiq bo'lsa False."""
+        try:
+            if ct["channel"] == "telegram":
+                kw = {"reply_markup": ReplyKeyboardRemove()} if remove_kb else {}
+                await self._send(self.bot, int(ct["ext_id"]), text, plain=plain, **kw)
+                return True
+            if self.meta:
+                cv = self.store.latest_conv(ct["id"])
+                if cv and not self.meta.in_window(cv):
+                    return False
+                return await self.meta.send_text(ct["ext_id"], text)
+        except TelegramError as e:
+            log.warning("send_to_client failed: %s", type(e).__name__)
+        return False
+
+    # ------------------------------------------------------------- umumiy yordamchilar
+    def _lock_key(self, ct: Dict[str, Any]):
+        return int(ct["ext_id"]) if ct["channel"] == "telegram" else f"{ct['channel']}:{ct['ext_id']}"
+
+    @staticmethod
+    async def _quiet(coro) -> None:
+        try:
+            await coro
+        except TelegramError as e:
+            log.debug("fon chaqiruvi: %s", type(e).__name__)
+        except Exception:  # noqa: BLE001
+            log.exception("fon vazifasi xatosi")
+
+    async def _fire(self, coro) -> None:
+        """Fon vazifasi (typing, tugma 'soati', markup tahriri): javobni KUTDIRMAYDI — tarmoq chaqiruvlari parallel ketadi."""
+        t = asyncio.ensure_future(self._quiet(coro))
+        self._bg.add(t)
+        t.add_done_callback(self._bg.discard)
+        await asyncio.sleep(0)
+
+    async def _send_threaded(self, chat_id: int, text: str, reply_to: Optional[int] = None, **kw):
+        """Menejer chatiga HTML-xavfsiz xabar, kartaga 'reply' qilib. Karta o'chirilgan bo'lsa — reply'siz yuboradi."""
+        if reply_to:
+            try:
+                return await self._send(self.bot, chat_id, text, safe_html=True, reply_to_message_id=reply_to, **kw)
+            except BadRequest:
+                pass
+        return await self._send(self.bot, chat_id, text, safe_html=True, **kw)
+
+    def _clear_handoff(self, conv_id: int) -> None:
+        """Inson rejimini o'chiradi (suhbat qotib qolmasin). Yakunlangan/hisobot qilingan lid holati ('ready'/'reported') buzilmaydi."""
+        cv = self.store.conv(conv_id)
+        upd: Dict[str, Any] = {"human_mode": 0, "unclear": 0}
+        if cv and cv["status"] == "handed_off":
+            upd["status"] = "active"
+        self.store.update_conv(conv_id, **upd)
+
+    @staticmethod
+    def _resume_extra(reason: Optional[str]) -> Dict[str, Any]:
+        return {"resume": True, "skip_current": reason == "unclear_answers_x2", "resume_note": RESUME_NOTE}
+
+    # ------------------------------------------------------------- TELEFON MAJBURIY: raqamsiz lid/operator so'rovi menejerga TUSHMAYDI
+    def pending_handoff(self, cv: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        p = (cv.get("slots") or {}).get("_handoff_pending")
+        return p if isinstance(p, dict) else None
+
+    async def start_phone_gate(self, ct: Dict[str, Any], cv: Dict[str, Any], reason: Optional[str]) -> Reply:
+        """Operator kerak, lekin telefon yo'q: operator ULANMAYDI, hisobot ketmaydi — avval raqam so'raladi (kontakt tugmasi yoki yozib).
+        Raqam kelishi bilan kutib turgan so'rov bajariladi (finish_pending_handoff)."""
+        conv_id = cv["id"]
+        self._clear_handoff(conv_id)                                   # Claude/shablon inson rejimini yoqib qo'ygan bo'lishi mumkin — qaytaramiz
+        self.store.merge_slots(conv_id, {"_handoff_pending": {"reason": reason or "client_requested_operator", "ts": time.time()}})
+        self.store.log("bot", "handoff_waiting_phone", str(conv_id), reason or "")
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        text = tr("phone_for_operator", lang)
+        self.store.add_message(conv_id, "assistant", text)
+        return Reply(text=text, contact=True, lang=lang)
+
+    def phone_nag(self, ct: Dict[str, Any]) -> Reply:
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        return Reply(text=tr("phone_nag", lang), contact=True, lang=lang)
+
+    def accept_phone(self, ct: Dict[str, Any], cv: Dict[str, Any], raw: str) -> bool:
+        """Mijoz yozgan matn telefon raqami bo'lsa saqlaydi (xalqaro format, 11–15 raqam)."""
+        p = normalize_phone(raw)
+        if not p:
+            return False
+        self.store.update_contact(ct["id"], phone="+" + p)
+        self.store.merge_slots(cv["id"], {"phone_given": True})
+        self.store.log("client", "phone_shared", str(cv["id"]))
+        return True
+
+    async def finish_pending_handoff(self, conv_id: int) -> Optional[Reply]:
+        """Raqam keldi: kutib turgan operator so'rovi ENDI bajariladi. Menejer ulanmagan bo'lsa — audit davom etadigan Reply qaytadi."""
+        cv = self.store.conv(conv_id)
+        pend = self.pending_handoff(cv)
+        if not pend:
+            return None
+        slots = cv["slots"]
+        slots.pop("_handoff_pending", None)
+        self.store.update_conv(conv_id, slots=slots)
+        ct = self.store.contact_by_conv(conv_id)
+        reason = pend.get("reason") or "client_requested_operator"
+        if await self.handoff_now(ct, self.store.conv(conv_id), reason):
+            return None
+        return await self.resume_reply(conv_id, reason)
+
+    async def _phone_reply(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str) -> None:
+        async with self.locks[update.effective_chat.id]:
+            if self.accept_phone(ct, cv, text):
+                await context.bot.send_message(update.effective_chat.id, "✅", reply_markup=ReplyKeyboardRemove())
+                reply = await self.finish_pending_handoff(cv["id"])
+                if reply:
+                    await self._deliver(update, context, reply, cv["id"], _resumed=True)
+                return
+            self.store.add_message(cv["id"], "user", clean_text(text, 300))
+            await self._deliver(update, context, self.phone_nag(ct), cv["id"], _resumed=True)
+
+    async def resume_reply(self, conv_id: int, reason: Optional[str], note_key: str = "handoff_no_manager") -> Reply:
+        """Operator kerak, lekin hech kim ololmadi (menejer ulanmagan / javob bermadi): suhbatni TO'XTATMAYMIZ.
+        Halol izoh (va'dasiz) + auditning keyingi savoli — BITTA xabarda. Inson rejimi o'chiriladi (mijoz qotib qolmaydi)."""
+        ct = self.store.contact_by_conv(conv_id)
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        if self.store.is_blocked(ct["id"]):
+            return Reply(text="", silent=True, lang=lang)
+        self._clear_handoff(conv_id)
+        self.store.merge_slots(conv_id, {"_asked_operator": True})        # menejer kartasida "operator so'ragan" belgisi
+        self.store.log("bot", note_key, str(conv_id), reason or "")
+        note = tr(note_key, lang)
+        self.store.add_message(conv_id, "assistant", note)
+        rep = await self.brain.handle(conv_id, [{"type": "text", "text": RESUME_PLACEHOLDER}], "", is_button=True,
+                                      extra=self._resume_extra(reason), store_user=False)
+        if rep.handoff:                                                   # model yana operator so'rasa ham — qotib qolmaslik uchun qaytaramiz
+            self._clear_handoff(conv_id)
+        only_note = bool(rep.silent or rep.handoff or not (rep.text or "").strip())
+        if only_note:
+            return dataclasses.replace(rep, text=note, buttons=[], multi=False, contact=False, handoff=None, finish=False, silent=False, lang=lang)
+        return dataclasses.replace(rep, text=f"{note}\n\n{rep.text}", handoff=None, lang=lang)
+
+    async def push_reply(self, context, ct: Dict[str, Any], reply: Reply, conv_id: int) -> None:
+        """Botning savolini mijozga (har qanday kanalda) yuboradi — mijoz xabaridan TASHQARI paytda (menejer 'Qayta yozish', timeout)."""
+        if reply.silent or not (reply.text or "").strip():
+            return
+        if reply.handoff and not ct.get("phone"):                    # telefonsiz handoff — avval raqam
+            reply = await self.start_phone_gate(ct, self.store.conv(conv_id), reply.handoff)
+        if ct["channel"] == "telegram":
+            uid = int(ct["ext_id"])
+            uctx = SimpleNamespace(user_data=context.application.user_data[uid])
+            await self._send(context.bot, uid, reply.text, reply_markup=self._markup(reply, uctx, reply.lang))
+            if reply.handoff:
+                await self.do_report(conv_id, handoff_reason=reply.handoff)
+            elif reply.finish:
+                await self.do_finish(context, conv_id, uid)
+        elif self.meta:
+            await self.meta.deliver(reply, ct)
+            if reply.handoff:
+                await self.do_report(conv_id, handoff_reason=reply.handoff)
+            elif reply.finish:
+                await self.do_report(conv_id, final=True)
+                await self.meta.send_text(ct["ext_id"], tr("rate", reply.lang))
+
+    def _markup(self, reply: Reply, context, lang: Optional[str]):
+        ud = context.user_data
+        if reply.contact:
+            return ReplyKeyboardMarkup([[KeyboardButton(tr("btn_phone", lang), request_contact=True)]],
+                                       resize_keyboard=True, one_time_keyboard=True)
+        if reply.buttons and reply.multi:
+            ud["opts"], ud["sel"], ud["multi"] = reply.buttons, set(), True
+            return self._multi_markup(reply.buttons, set(), lang)
+        if reply.buttons:
+            ud["opts"], ud["multi"] = reply.buttons, False
+            out, cur = [], []
+            for i, b in enumerate(reply.buttons):   # qisqa tugmalar yonma-yon, uzunlari alohida qatorda
+                btn = InlineKeyboardButton(b, callback_data=f"b:{i}")
+                if len(b) > 14:
+                    if cur:
+                        out.append(cur)
+                        cur = []
+                    out.append([btn])
+                else:
+                    cur.append(btn)
+                    if len(cur) == 2:
+                        out.append(cur)
+                        cur = []
+            if cur:
+                out.append(cur)
+            return InlineKeyboardMarkup(out)
+        return None
+
+    def _multi_markup(self, opts: List[str], sel: set, lang: Optional[str]) -> InlineKeyboardMarkup:
+        rows = [[InlineKeyboardButton(("✅ " if i in sel else "▫️ ") + o, callback_data=f"m:{i}")] for i, o in enumerate(opts)]
+        rows.append([InlineKeyboardButton(tr("btn_done", lang), callback_data="m:done")])
+        return InlineKeyboardMarkup(rows)
+
+    async def _deliver(self, update: Update, context, reply: Reply, conv_id: int, _resumed: bool = False) -> None:
+        chat_id = update.effective_chat.id
+        if reply.silent or not (reply.text or "").strip():
+            return
+        if reply.handoff and not _resumed:
+            ct0 = self.store.contact_by_conv(conv_id)
+            if ct0 and not ct0.get("phone"):                         # TELEFONSIZ lid/operator so'rovi menejerga TUSHMAYDI: avval raqam so'raladi
+                reply = await self.start_phone_gate(ct0, self.store.conv(conv_id), reply.handoff)
+                _resumed = True
+        if reply.handoff and not self.s.manager_chat_id and not _resumed:
+            # Menejer ulanmagan: "mutaxassis hozir ulanadi" va'dasi yolg'on bo'lardi va suhbat qotib qolardi (mijoz yozgani jimgina "uzatilardi").
+            # Shuning uchun: lid CRM'ga yoziladi, mijozga halol izoh + auditning keyingi savoli (bitta xabarda) beriladi.
+            await self.do_report(conv_id, handoff_reason=reply.handoff)
+            reply = await self.resume_reply(conv_id, reply.handoff)
+            if reply.silent or not (reply.text or "").strip():
+                return
+        markup = self._markup(reply, context, reply.lang)
+        await self._send(context.bot, chat_id, reply.text, reply_markup=markup)
+        if reply.handoff:
+            await self.do_report(conv_id, handoff_reason=reply.handoff)
+        elif reply.finish:
+            await self.do_finish(context, conv_id, chat_id)
+
+    async def _typing(self, context, chat_id: int):
+        try:
+            await context.bot.send_chat_action(chat_id, ChatAction.TYPING)
+        except TelegramError:
+            pass
+
+    async def _run_brain(self, update: Update, context, conv_id: int, blocks: List[Dict[str, Any]], history_text: str,
+                         is_button: bool = False, extra: Optional[Dict[str, Any]] = None, store_user: bool = True) -> None:
+        chat_id = update.effective_chat.id
+        async with self.locks[chat_id]:
+            await self._fire(self._typing(context, chat_id))          # "yozmoqda…" javobni kutdirmaydi (parallel)
+            reply = await self.brain.handle(conv_id, blocks, history_text, is_button, extra, store_user)
+            await self._deliver(update, context, reply, conv_id)
+
+    # ----------------------------------------------- kanalga bog'liq bo'lmagan
+    def triage(self, cv: Dict[str, Any], ct: Dict[str, Any], text: str) -> Optional[str]:
+        """'silent' | 'relay' | 'polite' | 'operator' | None (→ Brain). Tashqi ta'sir: spam belgilash, strike, hash, log."""
+        h = hashlib.md5(text.lower().encode(), usedforsecurity=False).hexdigest()
+        repeats = cv["repeats"] + 1 if h == cv.get("last_hash") else 0
+        self.store.update_conv(cv["id"], last_hash=h, repeats=repeats, reminder_stage=0)
+        if cv.get("human_mode"):
+            return "relay"
+        if cv.get("status") == "other" and cv.get("route") == "other" and repeats >= 3:
+            return "silent"
+        reason = filters.tech_spam(text, is_first=not self.store.history(cv["id"], 1), repeats=repeats)
+        if reason:
+            self.store.update_conv(cv["id"], status="other", route="other")
+            self.store.log("filter", "tech_spam", str(cv["id"]), reason)
+            self.store.add_strike(ct["id"], 2)
+            return "silent"   # spam Claude'ga yuborilmaydi (pul va menejer vaqti tejaladi); haqiqiy mijoz yana yozsa oqim davom etadi
+        if filters.is_abusive(text):
+            self.store.log("filter", "abuse", str(cv["id"]))
+            self.store.add_strike(ct["id"], 1)
+            return "polite"
+        if filters.wants_operator(text):
+            return "operator"
+        return None
+
+    async def handoff_now(self, ct: Dict[str, Any], cv: Dict[str, Any], reason: str) -> bool:
+        """Mijoz operator so'radi. True — menejerga topshirildi (bot to'xtadi, karta menejerga ketdi).
+        False — menejer ulanmagan: holat O'ZGARMAYDI (faqat CRM'ga yoziladi), chaqiruvchi resume_reply() bilan suhbatni davom ettiradi —
+        aks holda mijoz "operator kutyapman" holatida qotib qolardi (yozganlari hech kimga yetmasdi)."""
+        if not self.s.manager_chat_id:
+            await self.do_report(cv["id"], handoff_reason=reason)
+            return False
+        self.store.update_conv(cv["id"], status="handed_off", human_mode=1, state="HANDED_OFF", last_bot_ts=time.time())
+        text = tr("handoff", ct.get("lang"))
+        self.store.add_message(cv["id"], "assistant", text)
+        await self.send_to_client(ct, text, remove_kb=True)
+        await self.do_report(cv["id"], handoff_reason=reason)
+        return True
+
+    async def _operator_request(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any],
+                                reason: str = "client_requested_operator") -> None:
+        """Telegram: operator so'rovi. Menejer yo'q bo'lsa — halol izoh + audit davom etadi (qotib qolmaydi)."""
+        async with self.locks[update.effective_chat.id]:
+            if not ct.get("phone"):                                  # TELEFONSIZ operator ulanmaydi: avval raqam so'raladi
+                return await self._deliver(update, context, await self.start_phone_gate(ct, cv, reason), cv["id"], _resumed=True)
+            if await self.handoff_now(ct, cv, reason):
+                return
+            reply = await self.resume_reply(cv["id"], reason)
+            await self._deliver(update, context, reply, cv["id"], _resumed=True)
+
+    # -- inson rejimida mijoz xabarlari menejerga: bir necha xabar BITTA xabarga yig'iladi, mijozga "yetkazildi" belgisi beriladi
+    async def relay_to_managers(self, cv: Dict[str, Any], ct: Dict[str, Any], text: str) -> None:
+        self.store.add_message(cv["id"], "user", text)
+        self.store.update_conv(cv["id"], last_user_ts=time.time())      # faollik (va Meta 24 soat oynasi) hisobga olinadi
+        if not (self.s.manager_chat_id or self.s.support_chat_id):
+            return
+        self._relay_buf[cv["id"]].append(clean_text(text, 1500))
+        if self.s.relay_debounce > 0 and not cv.get("manager_id"):      # hech kim olmagan: ketma-ket xabarlarni bitta qilib yig'amiz
+            if cv["id"] not in self._relay_tasks:
+                self._relay_tasks[cv["id"]] = asyncio.ensure_future(self._relay_later(cv["id"]))
+        else:                                                           # menejer suhbatda: jonli, kechiktirmaymiz
+            await self._flush_relay(cv["id"])
+        await self._relay_ack(ct, cv)
+
+    async def _relay_later(self, conv_id: int) -> None:
+        try:
+            await asyncio.sleep(self.s.relay_debounce)
+            await self._flush_relay(conv_id)
+        except Exception:  # noqa: BLE001
+            log.exception("relay yetkazilmadi (conv %s)", conv_id)
+        finally:
+            self._relay_tasks.pop(conv_id, None)
+
+    async def _flush_relay(self, conv_id: int) -> None:
+        msgs = self._relay_buf.pop(conv_id, [])
+        if not msgs or not (self.s.support_chat_id or self.s.manager_chat_id):
+            return
+        cv, ct = self.store.conv(conv_id), self.store.contact_by_conv(conv_id)
+        if not cv or not ct:
+            return
+        who = f"<b>{_esc(ct.get('name') or 'mijoz')}</b> [{_esc(ct['channel'])}] · conv#{conv_id}"
+        body = _esc(msgs[0]) if len(msgs) == 1 else "\n".join("• " + _esc(m) for m in msgs)
+        text = f"💬 {who}\n{body}"
+        if self.s.support_chat_id:                                   # Support guruhi ulangan: mijoz xabarlari shu yerga (kartaga reply qilib)
+            try:
+                chat = self.s.support_chat_id
+                m = await self._support_send(text, kind="operator", reply_to=self.store.support_card(conv_id, chat))
+                self.fwd_support[(chat, m.message_id)] = conv_id
+                return
+            except TelegramError as e:                               # guruh ishlamasa — menejer chatiga (xabar yo'qolmasin)
+                log.warning("support guruhiga relay yuborilmadi: %s", type(e).__name__)
+        if self.s.manager_chat_id:
+            m = await self._send_threaded(self.s.manager_chat_id, text, cv.get("report_msg_id"))
+            self.fwd_map[m.message_id] = conv_id
+
+    async def _relay_ack(self, ct: Dict[str, Any], cv: Dict[str, Any]) -> None:
+        """Mijoz xabari menejerga ketganini bildiradi (ko'pi bilan 2 daqiqada bir marta; menejer yaqinda yozgan bo'lsa — kerak emas)."""
+        now = time.time()
+        if now - (cv.get("last_bot_ts") or 0) < 300:
+            return
+        key = f"ack:{cv['id']}"
+        if now - float(self.store.kv_get(key, "0") or 0) < 120:
+            return
+        self.store.kv_set(key, str(now))
+        await self.send_to_client(ct, tr("relay_ack", ct.get("lang")))
+
+    def _finalize_score(self, cv_id: int) -> Dict[str, Any]:
+        cv = self.store.conv(cv_id)
+        ct = self.store.contact_by_conv(cv_id)
+        sc = scoring.score_lead(cv["slots"], bool(ct.get("phone")))
+        self.store.update_conv(cv_id, score=sc["score"], tier=sc["tier"], tags=sc["tags"])
+        return sc
+
+    async def flush_backlog(self) -> int:
+        """Menejer ulanmagan paytda yig'ilgan (yakunlangan / operatorga o'tgan) lidlar hisobotini yuboradi — lidlar yo'qolmasin."""
+        if not self.s.manager_chat_id:
+            return 0
+        sent = 0
+        for cv in self.store.unreported_closed():
+            try:
+                reason = "mijoz operator so'ragan (menejer ulanmasdan oldin)" if cv["status"] == "handed_off" else None
+                await self.do_report(cv["id"], handoff_reason=reason, emit_crm=False)     # CRM'ga avval yuborilgan — takror yo'q
+                sent += 1
+            except Exception:  # noqa: BLE001
+                log.exception("backlog hisobot yuborilmadi (conv %s)", cv["id"])
+        if sent:
+            self.store.log("bot", "backlog_reports_sent", "", {"count": sent})
+        return sent
+
+    async def do_report(self, conv_id: int, handoff_reason: Optional[str] = None, emit_crm: bool = True,
+                        final: Optional[bool] = None) -> None:
+        cv = self.store.conv(conv_id)
+        ct = self.store.contact_by_conv(conv_id)
+        if not ct or cv.get("route") == "other":
+            return  # "Boshqa" papka — menejerga yuborilmaydi (TZ 5)
+        if not ct.get("phone"):                                      # TELEFONSIZ lid menejerga/guruhga/CRM'ga MUTLAQO tushmaydi
+            self.store.log("bot", "report_blocked_no_phone", str(conv_id))
+            log.info("telefonsiz lid yuborilmadi (conv %s)", conv_id)
+            return
+        if cv.get("tier") is None and cv["slots"]:
+            self._finalize_score(conv_id)
+            cv = self.store.conv(conv_id)
+        # buyurtma/lidni BITO'ga va boshqa dasturga (webhook) — Telegram sozlanmagan bo'lsa ham navbatga qo'yiladi
+        if emit_crm:
+            self.crm.emit("lead.handoff" if handoff_reason else "lead.reported", cv, ct, self.s.public_base_url)
+        if not self.s.manager_chat_id:
+            log.info("menejer ulanmagan — Telegram kartasi yuborilmadi (conv %s); menejer /start bosganda yetkaziladi", conv_id)
+            return
+        await self.publish_card(conv_id, handoff_reason, final)
+
+    # ------------------------------------------------------------- lid kartasi: har mijoz = BITTA xabar (joyida yangilanadi)
+    def _card_markup(self, cv: Dict[str, Any], reasons: bool = False) -> InlineKeyboardMarkup:
+        kb = report.manager_keyboard(cv["id"], self.s.report_lang, kp=cv.get("tier") == "A", status=cv.get("lead_status") or "pending",
+                                     claimed=bool(cv.get("claimed_ts")), reasons=reasons, operator=self._has_operator_request(cv))
+        return InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in kb])
+
+    def _card_text(self, cv: Dict[str, Any], ct: Dict[str, Any]) -> str:
+        return report.build_report(cv, ct, self.s.report_lang, (cv.get("slots") or {}).get("_handoff_reason"), ct["channel"])
+
+    def _ping(self, cv: Dict[str, Any], urgent: bool = False) -> bool:
+        """Karta ovoz bilan kelsinmi? Menejer /settings da tanlaydi. Operator kutayotgan mijoz har doim ovozli."""
+        mode = self.store.kv_get("notify_mode", "all")
+        if mode not in NOTIFY_MODES or mode == "all" or urgent or cv.get("human_mode"):
+            return True
+        return mode == "a" and cv.get("tier") == "A"
+
+    async def _edit_card(self, message_id: int, text: str, markup, chat_id: Optional[int] = None) -> bool:
+        """Mavjud kartani joyida yangilaydi. False — karta topilmadi (o'chirilgan): chaqiruvchi yangisini yuboradi."""
+        chat = chat_id or self.s.manager_chat_id
+        for body, mode in ((text, ParseMode.HTML), (re.sub(r"<[^>]+>", "", text), None)):
+            try:
+                await self.bot.edit_message_text(body, chat_id=chat, message_id=message_id, parse_mode=mode, reply_markup=markup)
+                return True
+            except BadRequest as e:
+                m = str(e).lower()
+                if "not modified" in m:
+                    return True
+                if "parse" in m or "entit" in m:       # HTML xatosi: formatsiz qayta uriniladi
+                    continue
+                log.info("karta tahrirlanmadi (%s) — yangisi yuboriladi", m[:60])
+                return False
+            except TelegramError as e:                 # tarmoq xatosi: dublikat karta yaratmaymiz
+                log.warning("karta yangilanmadi (tarmoq): %s", type(e).__name__)
+                return True
+        return False
+
+    async def _delete_quiet(self, message_id: int, chat_id: Optional[int] = None) -> None:
+        try:
+            await self.bot.delete_message(chat_id or self.s.manager_chat_id, message_id)
+        except TelegramError:
+            pass
+
+    async def publish_card(self, conv_id: int, handoff_reason: Optional[str] = None, final: Optional[bool] = None) -> None:
+        """Lid kartasini yuboradi yoki yangilaydi. Birinchi marta — yangi xabar; keyin shu xabar joyida tahrirlanadi (holat, yangi ma'lumot).
+        Qisman karta (operatorga o'tdi) keyin to'liq auditga aylansa: eskisi o'chirilib yangisi yuboriladi (bitta karta + yangi bildirishnoma)."""
+        chat = self.s.manager_chat_id
+        if handoff_reason:
+            self.store.merge_slots(conv_id, {"_handoff_reason": handoff_reason})
+        cv, ct = self.store.conv(conv_id), self.store.contact_by_conv(conv_id)
+        now = time.time()
+        old_stage, mid = cv.get("card_stage"), cv.get("report_msg_id")
+        stage = "final" if (final or cv["status"] == "ready" or old_stage == "final") else "partial"
+        upd: Dict[str, Any] = {"card_stage": stage}
+        if not cv.get("reported_ts"):
+            upd["reported_ts"] = now                    # birinchi hisobot vaqti (A-lid 15 daqiqa SLA shundan hisoblanadi)
+        if cv["status"] not in ("handed_off", "rejected"):
+            upd["status"] = "reported"
+        reopened = bool(handoff_reason and mid and cv.get("lead_status") in ("done", "rejected"))
+        if reopened:                                    # bajarilgan lid ustiga mijoz yana operator so'radi — qayta ochiladi
+            upd.update(lead_status="pending", done_ts=None)
+        if handoff_reason and (not cv.get("handoff_ts") or cv.get("contacted_ts")):      # yangi operator so'rovi: bog'lanish tezligi shundan hisoblanadi
+            upd.update(handoff_ts=now, contacted_ts=None, contacted_by=None, svc_rating=None)
+        self.store.update_conv(conv_id, **upd)
+        cv = self.store.conv(conv_id)
+        text, markup = self._card_text(cv, ct), self._card_markup(cv)
+        if mid and old_stage == "partial" and stage == "final":
+            await self._delete_quiet(mid)
+            mid = None
+        edited = bool(mid) and await self._edit_card(mid, text, markup)
+        if edited:
+            if handoff_reason or reopened:              # tahrir telefonni jiringlatmaydi — qisqa ogohlantirish yuboriladi
+                lb = report.L.get(self.s.report_lang, report.L["uz"])
+                await self._send_threaded(chat, f"{lb['alert_op']} · conv#{conv_id}", mid)
+        else:
+            m = await self._send(self.bot, chat, text, safe_html=True, reply_markup=markup,
+                                 disable_notification=not self._ping(cv, urgent=bool(handoff_reason)))
+            mid = m.message_id
+            self.store.update_conv(conv_id, report_msg_id=mid)
+            self.fwd_map[mid] = conv_id
+        self.store.log("bot", "card_updated" if edited else "report_sent", str(conv_id),
+                       {"tier": cv.get("tier"), "handoff": handoff_reason, "stage": stage})
+        iso = cv["slots"].get("demo_iso")
+        if iso and cv["slots"].get("_ics_sent") != iso:  # kalendarga qo'shish uchun .ics (bir marta)
+            name = clean_field(cv["slots"].get("name") or ct.get("name") or "mijoz", 60)
+            data = ics.build_ics(f"cora-{conv_id}", f"BITO demo — {name}", iso, 30,
+                                 f"CORA lead #{conv_id}; tel: {ct.get('phone') or '—'}")
+            if data:
+                await self.bot.send_document(chat, data.encode("utf-8"), filename=f"demo_{conv_id}.ics",
+                                             caption=f"📅 Demo: {clean_field(cv.get('demo_time'), 60)} — kalendarga qo'shing",
+                                             reply_to_message_id=mid)
+                self.store.merge_slots(conv_id, {"_ics_sent": iso})
+        try:                                              # hamma narsa Support guruhiga ham tushadi (menejer kartasi bilan bir xil)
+            await self._mirror_to_support(conv_id, upgraded=(old_stage == "partial" and stage == "final"), alert=bool(handoff_reason or reopened))
+        except Exception:  # noqa: BLE001 — guruh xatosi asosiy oqimni buzmasin
+            log.exception("support guruhiga karta yuborilmadi (conv %s)", conv_id)
+
+    def _has_operator_request(self, cv: Dict[str, Any]) -> bool:
+        s = cv.get("slots") or {}
+        return bool(s.get("_handoff_reason") or s.get("_asked_operator"))
+
+    async def _mirror_to_support(self, conv_id: int, upgraded: bool = False, alert: bool = False) -> None:
+        """Karta Support guruhiga ham tushadi: har suhbat uchun guruhda BITTA karta (menejer kartasi bilan bir xil, joyida yangilanadi)."""
+        chat = self.s.support_chat_id
+        if not chat:
+            return
+        cv, ct = self.store.conv(conv_id), self.store.contact_by_conv(conv_id)
+        if not cv or not ct:
+            return
+        text, markup = self._card_text(cv, ct), self._card_markup(cv)
+        mid = self.store.support_card(conv_id, chat)
+        if mid and upgraded:                                         # qisman karta to'liqqa aylandi: eskisi o'chadi, yangisi keladi
+            await self._delete_quiet(mid, chat)
+            mid = None
+        if mid and await self._edit_card(mid, text, markup, chat):
+            if alert:                                                # tahrir telefonni jiringlatmaydi — qisqa ogohlantirish
+                lb = report.L.get(self.s.report_lang, report.L["uz"])
+                await self._support_send(f"{lb['alert_op']} · conv#{conv_id}", kind="operator", reply_to=mid)
+            return
+        op = self._has_operator_request(cv)
+        m = await self._support_send(text, kind="operator" if op else "leads", reply_markup=markup, silent=not self._ping(cv, urgent=op))
+        self.store.set_support_card(conv_id, chat, m.message_id)
+        self.fwd_support[(chat, m.message_id)] = conv_id
+
+    async def refresh_card(self, conv_id: int, reasons: bool = False) -> bool:
+        """Karta(lar) MAVJUD bo'lsa joyida yangilaydi (holat, tugmalar): menejer chatida ham, Support guruhida ham. O'chirilgan bo'lsa — qayta yuboradi."""
+        cv, ct = self.store.conv(conv_id), self.store.contact_by_conv(conv_id)
+        if not cv or not ct:
+            return False
+        done = False
+        if cv.get("report_msg_id") and self.s.manager_chat_id:
+            if not await self._edit_card(cv["report_msg_id"], self._card_text(cv, ct), self._card_markup(cv, reasons=reasons)):
+                await self.publish_card(conv_id)
+            done = True
+        chat = self.s.support_chat_id
+        mid = self.store.support_card(conv_id, chat) if chat else None
+        if mid:
+            try:
+                if not await self._edit_card(mid, self._card_text(cv, ct), self._card_markup(cv), chat):
+                    await self._mirror_to_support(conv_id)
+            except TelegramError as e:
+                log.warning("support kartasi yangilanmadi: %s", type(e).__name__)
+            done = True
+        return done
+
+    async def do_finish(self, context, conv_id: int, chat_id: int) -> None:
+        cv = self.store.conv(conv_id)
+        ct = self.store.contact_by_conv(conv_id)
+        lang = ct.get("lang") or "uz"
+        await self.do_report(conv_id, final=True)             # audit tugadi: to'liq karta (qisman karta bo'lsa — almashtiriladi)
+        cv = self.store.conv(conv_id)
+        if (ct.get("phone") or cv.get("demo_time")) and not cv.get("pdf_sent"):
+            try:
+                with tempfile.TemporaryDirectory() as td:
+                    path = os.path.join(td, "CORA_audit.pdf")
+                    if report.build_pdf(path, cv, ct, lang, self.s.pdf_font, self.kb.data.get("contacts", {}).get("telegram", "@bito_tajikistan")):
+                        with open(path, "rb") as fh:
+                            await context.bot.send_document(chat_id, fh, filename="CORA_audit.pdf", caption=tr("pdf_caption", lang))
+                        self.store.update_conv(conv_id, pdf_sent=1)
+            except Exception:  # noqa: BLE001 — PDF xatosi suhbatni buzmasin
+                log.exception("pdf failed")
+        rows = [[InlineKeyboardButton(f"{n}⭐", callback_data=f"rate:{n}") for n in range(1, 6)]]
+        await self._send(context.bot, chat_id, tr("rate", lang), reply_markup=InlineKeyboardMarkup(rows))
+
+    # ------------------------------------------------------------- guruhga qo'shilish
+    # ------------------------------------------------------------- Support guruhi (operatorlar)
+    def _is_manager_id(self, user_id: int) -> bool:
+        """Menejerning RAQAMLI ID'si (username emas)."""
+        if self.s.manager_chat_id > 0:
+            return user_id == self.s.manager_chat_id
+        return bool(self.s.manager_chat_id) and user_id in self.s.manager_user_ids
+
+    def _is_support_chat(self, update: Update) -> bool:
+        c = update.effective_chat
+        return bool(c and self.s.support_chat_id and c.id == self.s.support_chat_id)
+
+    def _register_support(self, chat_id: int, by_user: int, title: str = "") -> None:
+        self.store.kv_set("support_chat_id", str(chat_id))
+        self.s = dataclasses.replace(self.s, support_chat_id=chat_id)
+        self.store.log(f"manager:{by_user}", "support_group_registered", f"chat:{chat_id}", {"title": clean_field(title, 80)})
+
+    def _support_thread(self, kind: str) -> Optional[int]:
+        """Guruh mavzusi (topic): /topic bilan tanlanmagan bo'lsa None = 'General'."""
+        v = self.store.kv_get(f"support_thread:{kind}", "")
+        return int(v) if v and v.isdigit() else None
+
+    async def _support_send(self, text: str, kind: str = "leads", reply_to: Optional[int] = None, silent: bool = False, **kw):
+        """Support guruhiga (General yoki /topic bilan tanlangan mavzuga) HTML-xavfsiz xabar."""
+        thread = self._support_thread(kind)
+        if thread:
+            kw["message_thread_id"] = thread
+        if silent:
+            kw["disable_notification"] = True
+        return await self._send_threaded(self.s.support_chat_id, text, reply_to, **kw)
+
+    async def _notify_manager(self, text: str) -> None:
+        if not self.s.manager_chat_id:
+            return
+        try:
+            await self._send(self.bot, self.s.manager_chat_id, text, safe_html=True)
+        except TelegramError as e:
+            log.warning("menejerga xabar yuborilmadi: %s", type(e).__name__)
+
+    async def _connect_support(self, context, chat_id: int, by_user: int, title: str) -> None:
+        self._register_support(chat_id, by_user, title)
+        try:
+            await self._send(context.bot, chat_id, SUPPORT_WELCOME, safe_html=True)
+        except TelegramError as e:
+            log.warning("support guruhiga salomlashuv yuborilmadi: %s", type(e).__name__)
+        await self._notify_manager(f"✅ Support guruhi ulandi: <b>{_esc(clean_field(title, 80) or str(chat_id))}</b>\nOperator so'rovlari, lid kartalari va mijoz xabarlari endi shu guruhga ham tushadi.")
+
+    async def on_my_chat_member(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Bot guruhga qo'shilsa: MENEJER qo'shgan bo'lsa — Support guruhi sifatida ulanadi. Boshqa odam qo'shsa — 15 daqiqa kutiladi
+        (menejer guruhda /start yozsa ulanadi), bo'lmasa chiqib ketadi. Kanal/boshqa tur — darhol chiqadi. Ulanmagan guruhda bot hech narsa bermaydi."""
+        cm = update.my_chat_member
+        if not cm or cm.chat.type == "private":
+            return
+        if not self.s.manager_chat_id:     # sozlash rejimi: MANAGER_CHAT_ID hali yo'q — guruh ID sini topish uchun qoladi
+            log.warning("MANAGER_CHAT_ID yo'q: guruh qo'shildi (id=%s) — .env ga yozing", cm.chat.id)
+            return
+        cid, status = cm.chat.id, cm.new_chat_member.status
+        if cid in (self.s.manager_chat_id, self.s.support_chat_id):
+            if status in ("left", "kicked") and cid == self.s.support_chat_id:
+                self.store.log("bot", "support_group_lost", f"chat:{cid}", status)
+            return
+        if status not in ("member", "administrator"):
+            return
+        title = getattr(cm.chat, "title", "") or ""
+        adder = getattr(cm, "from_user", None)
+        if cm.chat.type in ("group", "supergroup"):
+            if adder and not getattr(adder, "is_bot", False) and self._is_manager_id(adder.id):
+                return await self._connect_support(context, cid, adder.id, title)
+            try:
+                await self._send(context.bot, cid, "👋 Men CORA. Bu guruhni <b>Support guruhi</b> qilish uchun menejer shu yerda <b>/start</b> yozsin. "
+                                                    "15 daqiqa ichida ulanmasa guruhdan chiqaman.", safe_html=True)
+            except TelegramError:
+                pass
+            jq = getattr(context, "job_queue", None)
+            if jq:
+                jq.run_once(self.job_leave_group, when=15 * 60, data=cid, name=f"leave:{cid}")
+            return
+        try:
+            await context.bot.leave_chat(cid)
+        except TelegramError:
+            pass
+        self.store.log("bot", "left_unknown_chat", f"chat:{cid}")
+
+    async def job_leave_group(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        cid = context.job.data
+        if cid in (self.s.manager_chat_id, self.s.support_chat_id):
+            return
+        try:
+            await context.bot.leave_chat(cid)
+        except TelegramError:
+            pass
+        self.store.log("bot", "left_unknown_chat", f"chat:{cid}")
+
+    async def _group_start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Guruhda /start: menejer yozsa — shu guruh Support guruhi bo'ladi; ulangan guruhda — yordam matni. Boshqalarga/begona guruhga jim."""
+        chat, u = update.effective_chat, update.effective_user
+        if self._is_manager_chat(update) or not u or getattr(u, "is_bot", False):
+            return
+        if self._is_support_chat(update):
+            kw = {}
+            th = getattr(update.message, "message_thread_id", None)
+            if th and getattr(update.message, "is_topic_message", False):
+                kw["message_thread_id"] = th
+            await self._send(context.bot, chat.id, SUPPORT_WELCOME, safe_html=True, **kw)
+            return
+        if chat.type in ("group", "supergroup") and self.s.manager_chat_id and self._is_manager_id(u.id):
+            await self._connect_support(context, chat.id, u.id, getattr(chat, "title", "") or "")
+
+    @guarded
+    async def cmd_support(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """/support — guruhda (faqat menejer): shu guruhni Support guruhi qiladi. Menejer shaxsiy chatida: holatni ko'rsatadi."""
+        chat, u = update.effective_chat, update.effective_user
+        if not u or getattr(u, "is_bot", False) or not self.s.manager_chat_id or not self._is_manager_id(u.id):
+            return
+        if chat.type == "private":
+            if self._is_manager_chat(update):
+                state = ("✅ ulangan" if self.s.support_chat_id else "❌ ulanmagan")
+                await self._send(context.bot, chat.id, f"👥 Support guruhi: <b>{state}</b>\nUlash: guruh yarating → botni qo'shing → guruhda <b>/start</b> yozing "
+                                                       f"(yoki /support). Bot menejer qo'shsa avtomatik ulanadi.", safe_html=True)
+            return
+        if self._is_manager_chat(update):
+            return
+        await self._connect_support(context, chat.id, u.id, getattr(chat, "title", "") or "")
+
+    @guarded
+    async def cmd_topic(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """/topic leads|operator|ratings|off — Support guruhida (faqat menejer): shu mavzuga (topic) tegishli turdagi xabarlar tushadi. 'General'da yozilsa — General."""
+        u = update.effective_user
+        if not self._is_support_chat(update) or not u or not self._is_manager_id(u.id):
+            return
+        arg = ((getattr(context, "args", None) or [""])[0] or "").lower()
+        msg = update.message
+        thread = getattr(msg, "message_thread_id", None) if getattr(msg, "is_topic_message", False) else None
+        if arg == "off":
+            for k in SUPPORT_KINDS:
+                self.store.kv_set(f"support_thread:{k}", "")
+        elif arg in SUPPORT_KINDS:
+            self.store.kv_set(f"support_thread:{arg}", str(thread) if thread else "")
+        names = {"leads": "yangi lid kartalari", "operator": "operator so'rovlari va mijoz xabarlari", "ratings": "baholar"}
+        lines = [f"• <code>{k}</code> ({names[k]}): " + (f"mavzu #{self._support_thread(k)}" if self._support_thread(k) else "General") for k in SUPPORT_KINDS]
+        kw = {"message_thread_id": thread} if thread else {}
+        await self._send(context.bot, update.effective_chat.id, "⚙️ <b>Mavzular</b>\n" + "\n".join(lines) +
+                         "\n\nO'zgartirish: kerakli mavzuda <code>/topic leads</code>, <code>/topic operator</code> yoki <code>/topic ratings</code>; hammasini Generalga qaytarish: <code>/topic off</code>.",
+                         safe_html=True, **kw)
+
+    async def on_migrate(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Guruh supergroup'ga aylansa Telegram chat ID'ni o'zgartiradi — Support guruhi ulanishi yo'qolmasin."""
+        m = update.message
+        new = getattr(m, "migrate_to_chat_id", None) if m else None
+        if new and m.chat_id == self.s.support_chat_id:
+            self.store.kv_set("support_chat_id", str(new))
+            self.store.move_support_cards(m.chat_id, new)
+            self.s = dataclasses.replace(self.s, support_chat_id=new)
+            self.store.log("bot", "support_group_migrated", f"chat:{new}")
+
+    # ------------------------------------------------------------- commands
+    @guarded
+    async def cmd_start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if update.effective_chat.type != "private":
+            return await self._group_start(update, context)
+        if self._group_manager_chat(update):
+            return
+        if self._try_pair(update):
+            await self._send(context.bot, update.effective_chat.id,
+                             "✅ <b>Ulandi!</b> Siz menejer sifatida ulandingiz.\n"
+                             "📥 Har bir mijoz = <b>bitta karta</b> (holati: ⏳ Kutilmoqda → ✅ Bajarildi). Mijozga yozish: kartaga <b>reply</b> qiling.\n"
+                             "📊 /analytics — statistika · ⏳ /pending — kutilayotganlar · 🔔 /settings — bildirishnomalar · 🤖 /status\n"
+                             "🧪 Botni mijoz sifatida sinash uchun menga oddiy xabar yozing (yoki /start).", safe_html=True)
+            await setup_manager_menu(self.bot, update.effective_chat.id)
+            n = await self.flush_backlog()
+            if n:
+                await self._send(context.bot, update.effective_chat.id, f"📥 Ulanishdan oldin yig'ilgan {n} ta lid hisoboti yuqorida/pastda yuborildi.", plain=True)
+            return
+        uname = (getattr(update.effective_user, "username", None) or "").lower()
+        if uname in self.s.manager_usernames and self.s.manager_chat_id and update.effective_user.id != self.s.manager_chat_id:
+            self.store.log("security", "manager_username_reuse", f"user:{update.effective_user.id}")   # username boshqa odamda — huquq berilmaydi
+        ct, cv = self._ctx(update)
+        closed = cv.get("status") in ("ready", "reported", "rejected") or bool(cv.get("reported_ts") and cv.get("lead_status") in ("done", "rejected"))
+        orphan = cv.get("status") == "handed_off" and not cv.get("manager_id")
+        if closed or orphan:
+            cv = self.store.new_conv(ct["id"])        # /start = qayta boshlash (yakunlangan/yopilgan yoki hech kim olmagan operator suhbati)
+        text = greet_start()                           # BOSHLANISH HAR DOIM tojik + rus (boshqa tilni mijoz tugma bilan tanlaydi)
+        ab = (self.kb.data.get("ab_tests") or {}).get("greeting") or {}
+        if ab.get("enabled") and ab.get("variants"):      # A/B: salomlashuv matni (TZ 17)
+            names = sorted(ab["variants"])
+            variant = cv.get("ab_variant") or names[cv["id"] % len(names)]
+            self.store.update_conv(cv["id"], ab_variant=variant)
+            text = "\n\n".join(ab["variants"][variant].get(code) or tr("greet", code) for code in ("tj", "ru"))
+        self.store.update_conv(cv["id"], state="GREETED", last_bot_ts=time.time())
+        self.store.add_message(cv["id"], "assistant", text)
+        rows = [[InlineKeyboardButton(tr("btn_start", "tj"), callback_data="go:tj"),         # 🚀 Шурӯъ (тоҷикӣ) | 🚀 Начнём (русский)
+                 InlineKeyboardButton(tr("btn_start", "ru"), callback_data="go:ru")],
+                [InlineKeyboardButton(lbl, callback_data=f"lang:{code}") for code, lbl in LANG_BUTTONS[2:]],       # O'zbekcha | English
+                [InlineKeyboardButton(tr("btn_operator", "ru"), callback_data="op")]]
+        await self._send(context.bot, update.effective_chat.id, text, reply_markup=InlineKeyboardMarkup(rows))
+
+    @guarded
+    async def cmd_lang(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if self._group_manager_chat(update) or update.effective_chat.type != "private":
+            return
+        code = update.message.text.lstrip("/").split("@")[0].lower()
+        if code not in LANGS:
+            return
+        ct, cv = self._ctx(update)
+        self.store.update_contact(ct["id"], lang=code)
+        await self._send(context.bot, update.effective_chat.id, tr("greet", code))
+
+    @guarded
+    async def cmd_help(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if update.effective_chat.type != "private":
+            return
+        ct, _ = self._ctx(update)
+        await self._send(context.bot, update.effective_chat.id, tr("help", ct.get("lang")))
+
+    @guarded
+    async def cmd_operator(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if self._group_manager_chat(update) or update.effective_chat.type != "private":
+            return
+        ct, cv = self._ctx(update)
+        await self._operator_request(update, context, ct, cv)
+
+    @guarded
+    async def cmd_delete(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Mijoz ma'lumotlarini o'chirish (TZ 8). BITO'dagi yozuvlarni bot o'chira OLMAYDI (huquqi yo'q) — menejerga xabar beriladi."""
+        if self._group_manager_chat(update) or update.effective_chat.type != "private":
+            return
+        ct, cv = self._ctx(update)
+        lang = ct.get("lang")
+        sync = self.store.bito_get(cv["id"])
+        self.store.erase_contact(CHANNEL, str(update.effective_user.id))
+        await self._send(context.bot, update.effective_chat.id, tr("deleted", lang), reply_markup=ReplyKeyboardRemove())
+        if sync.get("customer_id") or sync.get("order_id"):
+            await self._alert_once(f"erase:{sync.get('customer_id')}",
+                                   "🗑 Mijoz ma'lumotlarini o'chirishni so'radi. Bot BITO'dan o'chira olmaydi — qo'lda o'chiring: "
+                                   f"mijoz {sync.get('customer_id')}, buyurtma {sync.get('order_id')}", hours=0)
+
+    @guarded
+    async def cmd_status(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Menejer uchun: bot qaysi rejimda, bugun nechta lid, navbatda nima bor."""
+        if not self._is_manager_chat(update) or not await self._manager_ok(update.effective_user.id):
+            return
+        start = dt.datetime.combine(dt.date.today(), dt.time.min).timestamp()
+        today = self.store.digest(start)
+        q = self.store._q("SELECT sink, done, count(*) n FROM outbox GROUP BY sink, done")
+        names = {0: "kutmoqda", 1: "yuborilgan", 2: "xato"}
+        queue = ", ".join(f"{r['sink']}:{names[r['done']]}={r['n']}" for r in q) or "bo'sh"
+        mode = ("🧠 Jarvis (Claude) + shablon zaxira" if self.mode == "llm"
+                else "🧩 Shablon rejimi (ANTHROPIC_API_KEY yo'q — kalit qo'shilsa avtomatik Jarvis'ga o'tadi)")
+        tiers = {t: sum(1 for r in today if r.get("tier") == t) for t in ("A", "B", "C")}
+        text = (f"🤖 CORA holati\nRejim: {mode}\nBugungi hisobotlar: {len(today)} (A:{tiers['A']} B:{tiers['B']} C:{tiers['C']})\n"
+                f"CRM navbati: {queue}\nBITO: {'ulangan' if self.crm.bito_enabled else 'ulanmagan (ixtiyoriy)'}")
+        await self._send(context.bot, update.effective_chat.id, text, plain=True)
+
+    # -- menejer paneli: analitika, kutilayotganlar, bildirishnoma sozlamasi (faqat menejerga)
+    async def _manager_gate(self, update: Update) -> bool:
+        return self._is_manager_chat(update) and await self._manager_ok(update.effective_user.id)
+
+    def _analytics_view(self, period: str):
+        """(matn, tugmalar): analitika (Bugun/7 kun/30 kun/Hammasi) yoki kutilayotgan lidlar ro'yxati. Hamma raqam bazadan — LLM emas."""
+        lang = self.s.report_lang
+        if period == "pending":
+            text, rows = analytics.format_pending(self.store.pending_leads(), lang)
+            rows = rows + [[{"t": "📊 " + analytics.T.get(lang, analytics.T["uz"])["today"], "d": "an:today"}]]
+        else:
+            data = analytics.compute(self.store, analytics.period_start(period, tz=self.tz))
+            text, rows = analytics.format_text(data, period, lang), analytics.keyboard(period, lang)
+        return text, InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in rows])
+
+    @guarded
+    async def cmd_analytics(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if not await self._manager_gate(update):
+            return
+        text, markup = self._analytics_view("today")
+        await self._send(context.bot, update.effective_chat.id, text, safe_html=True, reply_markup=markup)
+
+    @guarded
+    async def cmd_pending(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if self._is_support_chat(update):                            # Support guruhi: kutilayotgan lidlar (tugmalar kartaga o'tkazadi)
+            text, rows = analytics.format_pending(self.store.pending_leads(), self.s.report_lang)
+            kw = {"reply_markup": InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in rows])} if rows else {}
+            await self._support_send(text, kind="leads", **kw)
+            return
+        if not await self._manager_gate(update):
+            return
+        text, markup = self._analytics_view("pending")
+        await self._send(context.bot, update.effective_chat.id, text, safe_html=True, reply_markup=markup)
+
+    def _settings_view(self):
+        lb = NOTIFY_LABELS.get(self.s.report_lang, NOTIFY_LABELS["uz"])
+        mode = self.store.kv_get("notify_mode", "all")
+        mode = mode if mode in NOTIFY_MODES else "all"
+        text = f"<b>{lb['title']}</b>\n{lb['now']}: <b>{lb[mode]}</b>\n\n{lb['hint']}"
+        rows = [[InlineKeyboardButton(("• " if m == mode else "") + lb[m], callback_data=f"ns:{m}")] for m in NOTIFY_MODES]
+        return text, InlineKeyboardMarkup(rows)
+
+    @guarded
+    async def cmd_settings(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if not await self._manager_gate(update):
+            return
+        text, markup = self._settings_view()
+        await self._send(context.bot, update.effective_chat.id, text, safe_html=True, reply_markup=markup)
+
+    async def _manager_panel_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """'an:<davr>' (analitika) va 'ns:<rejim>' (bildirishnoma) tugmalari — faqat menejerga; xabar joyida yangilanadi."""
+        q = update.callback_query
+        if not self._is_manager_chat(update) or not await self._manager_ok(q.from_user.id):
+            self.store.log("security", "manager_denied", f"user:{q.from_user.id}")
+            return await q.answer("⛔", show_alert=True)
+        kind, _, val = (q.data or "")[:16].partition(":")
+        if kind == "an" and val in AN_PERIODS:
+            text, markup = self._analytics_view(val)
+        elif kind == "ns" and val in NOTIFY_MODES:
+            self.store.kv_set("notify_mode", val)
+            self.store.log(f"manager:{q.from_user.id}", "notify_mode", val)
+            text, markup = self._settings_view()
+        else:
+            self.store.log("security", "bad_callback", f"user:{q.from_user.id}")
+            return await q.answer("⛔", show_alert=True)
+        await q.answer("✅" if kind == "ns" else None)
+        try:
+            await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=markup)
+        except BadRequest as e:
+            if "not modified" not in str(e).lower():
+                raise
+
+    # ------------------------------------------------------------- messages
+    @guarded
+    async def on_text(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if self._is_support_chat(update):
+            return await self._manager_message(update, context)          # Support guruhi: kartaga reply = operator amali (har bir a'zo)
+        if self._is_manager_chat(update) and (self.s.manager_chat_id < 0 or update.message.reply_to_message):
+            return await self._manager_message(update, context)          # guruh yoki hisobotga reply = menejer amali
+        if update.effective_chat.type != "private":
+            return
+        await self._process_text(update, context, (update.message.text or "").strip())
+
+    async def _process_text(self, update: Update, context, text: str, history_prefix: str = "") -> None:
+        ct, cv = self._ctx(update)
+        text = clean_text(text, 4096)           # ko'rinmas belgilar (operator/injection so'zlarini yashirish) olib tashlanadi
+        if not text:
+            return
+        chat_id = update.effective_chat.id
+        key = str(update.effective_user.id)
+        if not self.limiter.allow(key):
+            self._flood[key] += 1
+            if self._flood[key] >= 5:           # davomli flood — strike
+                self._flood[key] = 0
+                self.store.add_strike(ct["id"], 1)
+            await self._send(context.bot, chat_id, tr("flood", ct.get("lang")))
+            return
+        self._flood[key] = 0
+        pend = self._pending_reason(ct)
+        if pend and not (filters.wants_operator(text) and len(text.split()) <= 2):    # past baho bergan mijozning keyingi xabari = sabab ("Operator kech javob berdi" ham sabab; yalang'och "operator" — yangi so'rov)
+            return await self._take_service_reason(context, update.effective_chat.id, ct, pend, text)
+        action = self.triage(cv, ct, text)
+        if action == "silent":
+            return
+        if action == "relay":
+            return await self.relay_to_managers(cv, ct, history_prefix + text)
+        if action == "polite":
+            self.store.add_message(cv["id"], "user", text)
+            return await self._send(context.bot, chat_id, tr("polite", ct.get("lang")))
+        if action == "operator":
+            self.store.add_message(cv["id"], "user", text)
+            return await self._operator_request(update, context, ct, cv)
+        if self.pending_handoff(cv):                                 # operator so'rovi telefon kutmoqda: matn raqam bo'lsa — saqlanadi, bo'lmasa qayta so'raladi
+            return await self._phone_reply(update, context, ct, cv, text)
+        await self._run_brain(update, context, cv["id"], [{"type": "text", "text": text}], history_prefix + text)
+
+    @guarded
+    async def on_contact(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if update.effective_chat.type != "private":
+            return
+        ct, cv = self._ctx(update)
+        c = update.message.contact
+        if c.user_id and c.user_id != update.effective_user.id:
+            return  # begona kontakt qabul qilinmaydi
+        phone = "+" + re.sub(r"\D", "", c.phone_number)
+        if not (11 <= len(phone) <= 16):
+            return
+        self.store.update_contact(ct["id"], phone=phone)
+        self.store.merge_slots(cv["id"], {"phone_given": True})
+        self.store.log("client", "phone_shared", str(cv["id"]))
+        await context.bot.send_message(update.effective_chat.id, "✅", reply_markup=ReplyKeyboardRemove())
+        if self.pending_handoff(cv):                                 # operator so'rovi raqam kutayotgan edi — ENDI ulanadi
+            reply = await self.finish_pending_handoff(cv["id"])
+            if reply:
+                await self._deliver(update, context, reply, cv["id"], _resumed=True)
+            return
+        await self._run_brain(update, context, cv["id"], [{"type": "text", "text": "[the client shared their phone number with the contact button]"}],
+                              "[phone shared]", is_button=True)
+
+    @guarded
+    async def on_photo(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if update.effective_chat.type != "private":
+            return
+        ct, cv = self._ctx(update)
+        caption = clean_text(update.message.caption or "", 500)
+        if cv.get("human_mode"):
+            return await self.relay_to_managers(cv, ct, "[photo]" + (f" {caption}" if caption else ""))
+        ph = update.message.photo[-1]
+        if (ph.file_size and ph.file_size > MAX_PHOTO) or not self._quota(ct, "img"):
+            return await self._send(context.bot, update.effective_chat.id, tr("daily_limit" if ph.file_size and ph.file_size <= MAX_PHOTO else "file_err", ct.get("lang")))
+        f = await ph.get_file()
+        data = bytes(await f.download_as_bytearray())
+        if len(data) > MAX_PHOTO:
+            return await self._send(context.bot, update.effective_chat.id, tr("file_err", ct.get("lang")))
+        blocks: List[Dict[str, Any]] = [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                         "data": base64.standard_b64encode(data).decode()}},
+            {"type": "text", "text": caption or "[the client sent a photo (receipt / price list / stock table?) — read it and use the facts you can actually see]"}]
+        await self._run_brain(update, context, cv["id"], blocks, "[photo] " + caption)
+
+    @guarded
+    async def on_document(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if update.effective_chat.type != "private":
+            return
+        ct, cv = self._ctx(update)
+        d = update.message.document
+        lang = ct.get("lang")
+        name = d.file_name or ""
+        if (d.file_size and d.file_size > MAX_FILE) or not name.lower().endswith(DOC_EXT) or not self._quota(ct, "doc"):
+            await self._send(context.bot, update.effective_chat.id, tr("file_err", lang))
+            return
+        await self._typing(context, update.effective_chat.id)
+        f = await d.get_file()
+        data = bytes(await f.download_as_bytearray())
+        if len(data) > MAX_FILE:
+            await self._send(context.bot, update.effective_chat.id, tr("file_err", lang))
+            return
+        try:
+            res = docs.analyze_table(data, name)
+        except Exception as e:  # noqa: BLE001
+            log.info("file analysis failed: %s", type(e).__name__)
+            await self._send(context.bot, update.effective_chat.id, tr("file_err", lang))
+            return
+        facts = docs.describe(res)
+        self.store.log("client", "file_analyzed", str(cv["id"]), {"positions": res["positions"]})
+        await self._run_brain(update, context, cv["id"], [{"type": "text", "text": facts}], f"[file] {facts}")
+
+    @guarded
+    async def on_voice(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Ovoz → STT (Whisper) → odatiy matn oqimi. STT o'chiq/xato bo'lsa — halol javob."""
+        if update.effective_chat.type != "private":
+            return
+        ct, cv = self._ctx(update)
+        m = update.message
+        media = m.voice or m.audio or m.video_note
+        if (not self.stt.enabled or not media or (getattr(media, "duration", 0) or 0) > 180
+                or (getattr(media, "file_size", 0) or 0) > MAX_FILE or not self._quota(ct, "voice")):
+            return await self._send(context.bot, update.effective_chat.id, tr("voice", ct.get("lang")))
+        await self._typing(context, update.effective_chat.id)
+        try:
+            f = await media.get_file()
+            text = await self.stt.transcribe(bytes(await f.download_as_bytearray()), ct.get("lang"))
+        except (SttError, TelegramError) as e:
+            log.warning("stt failed: %s", type(e).__name__)
+            text = ""
+        if not text:
+            return await self._send(context.bot, update.effective_chat.id, tr("voice", ct.get("lang")))
+        await self._process_text(update, context, text, history_prefix="[voice] ")
+
+    # ------------------------------------------------------------- callbacks
+    @guarded
+    async def on_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        q = update.callback_query
+        data = (q.data or "")[:64]
+        if data.startswith("mg:"):
+            return await self._manager_callback(update, context)
+        if data.startswith(("an:", "ns:")):
+            return await self._manager_panel_callback(update, context)
+        # tugma "soati"ni darhol o'chiramiz va xatosini yutamiz: eski/muddati o'tgan tugma ("query is too old") endi qayta ishlashni TO'XTATMAYDI
+        await self._fire(q.answer())
+        if update.effective_chat.type != "private":
+            return
+        ct, cv = self._ctx(update)
+        lang = ct.get("lang")
+        ud = context.user_data
+        busy = bool(cv.get("human_mode"))               # suhbat menejerda: tugma bosishlari botga emas, menejerga boradi
+
+        if data == "go" or data.startswith("go:"):
+            if busy:
+                return
+            if ":" in data:                              # "go:tj" / "go:ru" — boshlash VA tilni belgilash
+                code = data.split(":", 1)[1]
+                if code not in LANGS:
+                    return
+                self.store.update_contact(ct["id"], lang=code)
+                lang = code
+            await self._fire(q.edit_message_reply_markup(None))
+            return await self._run_brain(update, context, cv["id"], [{"type": "text", "text": tr("btn_start", lang)}],
+                                         tr("btn_start", lang), is_button=True)
+        if data == "op":
+            await self._fire(q.edit_message_reply_markup(None))
+            return await self._operator_request(update, context, ct, cv)
+        if data.startswith("lang:"):
+            code = data.split(":", 1)[1]
+            if code not in LANGS:                       # callback ma'lumoti ishonchsiz: faqat oq ro'yxat
+                return
+            self.store.update_contact(ct["id"], lang=code)
+            text = tr("greet", code)
+            self.store.add_message(cv["id"], "assistant", text)
+            rows = [[InlineKeyboardButton(tr("btn_start", code), callback_data="go"),
+                     InlineKeyboardButton(tr("btn_operator", code), callback_data="op")]]
+            await q.edit_message_text(to_telegram_html(text), parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(rows))
+            return
+        if data.startswith("sr:"):
+            return await self._on_service_rating(q, ct, lang, data)
+        if data.startswith("rate:"):
+            v = data.split(":", 1)[1]
+            if not (v.isdigit() and 1 <= int(v) <= 5):  # reyting 1–5 dan boshqa bo'lsa KPI buziladi
+                return
+            self.store.update_conv(cv["id"], rating=int(v))
+            await q.edit_message_text(tr("rate_thanks", lang))
+            return
+        if data.startswith(("b:", "m:")) and self.pending_handoff(cv):   # raqam kutilmoqda: eski tugmalar o'rniga raqam qayta so'raladi
+            return await self._deliver(update, context, self.phone_nag(ct), cv["id"], _resumed=True)
+        if data.startswith("b:"):
+            opts = ud.get("opts") or []
+            v = data.split(":", 1)[1]
+            if not v.isdigit():
+                return
+            if not opts:                                 # bot qayta ishga tushgan (xotira tozalangan): eski tugma — savol qayta yuboriladi
+                await self._fire(q.edit_message_reply_markup(None))
+                return None if busy else await self._reprompt(update, context, ct, cv)
+            if int(v) >= len(opts):
+                return
+            choice = opts[int(v)]
+            await self._fire(q.edit_message_reply_markup(InlineKeyboardMarkup([[InlineKeyboardButton("✅ " + choice, callback_data="noop")]])))
+            if busy:
+                return await self.relay_to_managers(cv, ct, choice)
+            return await self._run_brain(update, context, cv["id"], [{"type": "text", "text": choice}], choice, is_button=True)
+        if data.startswith("m:"):
+            opts, sel = ud.get("opts") or [], ud.setdefault("sel", set())
+            if not opts and (data == "m:done" or data[2:].isdigit()):     # eski ko'p tanlovli tugma (qayta ishga tushgandan keyin)
+                await self._fire(q.edit_message_reply_markup(None))
+                return None if busy else await self._reprompt(update, context, ct, cv)
+            if data == "m:done":
+                if not sel:
+                    return
+                choice = ", ".join(opts[i] for i in sorted(sel) if i < len(opts))
+                await self._fire(q.edit_message_reply_markup(InlineKeyboardMarkup([[InlineKeyboardButton("✅ " + choice[:60], callback_data="noop")]])))
+                ud["sel"] = set()
+                if busy:
+                    return await self.relay_to_managers(cv, ct, choice)
+                return await self._run_brain(update, context, cv["id"], [{"type": "text", "text": choice}], choice, is_button=True)
+            v = data.split(":", 1)[1]
+            if not v.isdigit() or int(v) >= len(opts):
+                return
+            sel.symmetric_difference_update({int(v)})
+            try:
+                await q.edit_message_reply_markup(self._multi_markup(opts, sel, lang))
+            except BadRequest:
+                pass
+
+    async def _reprompt(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any]) -> None:
+        """Eski (bot qayta ishga tushganidan oldingi) tugma bosildi: bot javobsiz QOLMAYDI — joriy savol yangi tugmalar bilan qayta yuboriladi."""
+        async with self.locks[update.effective_chat.id]:
+            rep = await self.brain.handle(cv["id"], [{"type": "text", "text": RESUME_PLACEHOLDER}], "", is_button=True,
+                                          extra={"resume": True, "resume_note": RESUME_NOTE_STALE}, store_user=False)
+            if rep.silent or not (rep.text or "").strip():
+                return
+            lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+            await self._deliver(update, context, dataclasses.replace(rep, text=f"{tr('stale_button', lang)}\n\n{rep.text}"), cv["id"])
+
+    # ------------------------------------------------------------- operator xizmati: bog'lanish → mijoz bahosi (1–5) → past bo'lsa sabab → guruhga hisobot
+    async def _ask_service_rating(self, ct: Dict[str, Any], sid: int, conv_id: int) -> None:
+        """Operator «Bog'lanildi» bosgach mijozdan DARHOL xizmat bahosi so'raladi (faqat Telegram mijozlari)."""
+        if ct["channel"] != "telegram" or self.store.is_blocked(ct["id"]):
+            return
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        text = tr("svc_ask", lang)
+        rows = [[InlineKeyboardButton(f"{n}⭐", callback_data=f"sr:{sid}:{n}") for n in range(1, 6)]]
+        try:
+            await self._send(self.bot, int(ct["ext_id"]), text, reply_markup=InlineKeyboardMarkup(rows))
+            self.store.add_message(conv_id, "assistant", text)
+        except TelegramError as e:
+            log.warning("baho so'rovi yuborilmadi: %s", type(e).__name__)
+
+    async def _on_service_rating(self, q, ct: Dict[str, Any], lang: Optional[str], data: str) -> None:
+        parts = data.split(":")
+        if len(parts) != 3 or not parts[1].isdigit() or parts[2] not in ("1", "2", "3", "4", "5"):
+            return                                                     # soxta callback: qat'iy format
+        svc = self.store.service(int(parts[1]))
+        owner = self.store.contact_by_conv(svc["conv_id"]) if svc else None
+        if not svc or not owner or owner["id"] != ct["id"]:            # faqat shu xizmat egasi baholay oladi
+            self.store.log("security", "bad_service_rating", f"contact:{ct['id']}")
+            return
+        if svc.get("rating"):                                          # takror bosish: bitta baho
+            return
+        n, conv_id = int(parts[2]), svc["conv_id"]
+        self.store.rate_service(svc["id"], n)
+        self.store.update_conv(conv_id, svc_rating=n)
+        low = n <= 2
+        if low:                                                        # 1–2 yulduz: keyingi xabari sabab sifatida olinadi (24 soat)
+            self.store.merge_slots(conv_id, {"_await_svc_reason": {"sid": svc["id"], "ts": time.time()}})
+        try:
+            await q.edit_message_text(tr("svc_reason_ask" if low else "svc_thanks", lang))
+        except BadRequest:
+            pass
+        self.store.log("client", "service_rated", str(conv_id), {"rating": n})
+        await self._report_service(svc["id"])
+        await self.refresh_card(conv_id)                               # kartada ⭐ baho ko'rinadi
+
+    async def _report_service(self, sid: int) -> None:
+        """Baholangan zahoti: «shu xodim shu mijoz bilan bog'landi, mijoz bunday baholadi» — Support guruhiga va menejerga."""
+        svc = self.store.service(sid)
+        cv, ct = (self.store.conv(svc["conv_id"]), self.store.contact_by_conv(svc["conv_id"])) if svc else (None, None)
+        if not svc or not cv or not ct:
+            return
+        text = report.build_service_report(cv, ct, svc, self.s.report_lang)
+        sent: List[List[int]] = []
+        if self.s.support_chat_id:
+            try:
+                m = await self._support_send(text, kind="ratings")
+                sent.append([self.s.support_chat_id, m.message_id])
+            except TelegramError as e:
+                log.warning("baho hisoboti guruhga yuborilmadi: %s", type(e).__name__)
+        if self.s.manager_chat_id:
+            try:
+                m = await self._send(self.bot, self.s.manager_chat_id, text, safe_html=True)
+                sent.append([self.s.manager_chat_id, m.message_id])
+            except TelegramError as e:
+                log.warning("baho hisoboti menejerga yuborilmadi: %s", type(e).__name__)
+        self.store.set_service_msgs(sid, sent)
+
+    def _pending_reason(self, ct: Dict[str, Any]):
+        """Past baho bergan va sababini hali yozmagan mijoz: (suhbat, belgi) yoki None."""
+        for cv in self.store.recent_convs(ct["id"], 3):
+            flag = (cv.get("slots") or {}).get("_await_svc_reason")
+            if isinstance(flag, dict) and time.time() - float(flag.get("ts") or 0) < 86400:
+                return cv, flag
+        return None
+
+    async def _take_service_reason(self, context, chat_id: int, ct: Dict[str, Any], pend, text: str) -> None:
+        cv, flag = pend
+        reason = clean_text(text, 500)
+        if not reason:
+            return
+        sid = int(flag["sid"])
+        self.store.set_service_reason(sid, reason)
+        slots = cv["slots"]
+        slots.pop("_await_svc_reason", None)
+        self.store.update_conv(cv["id"], slots=slots)
+        self.store.add_message(cv["id"], "user", f"[xizmat bahosi sababi] {reason}")
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        await self._send(context.bot, chat_id, tr("svc_reason_thanks", lang))
+        svc = self.store.service(sid)
+        cvx = self.store.conv(cv["id"])
+        msg = report.build_service_reason(cvx, reason, self.s.report_lang)
+        for chat, mid in (svc or {}).get("report_msgs") or []:         # baho hisobotiga reply qilib: guruhga ham, menejerga ham
+            try:
+                if chat == self.s.support_chat_id:
+                    await self._support_send(msg, kind="ratings", reply_to=mid)
+                else:
+                    await self._send_threaded(chat, msg, mid)
+            except TelegramError as e:
+                log.warning("sabab yuborilmadi: %s", type(e).__name__)
+        self.store.log("client", "service_reason", str(cv["id"]))
+
+    # ------------------------------------------------------------- manager side
+    async def _make_kp(self, conv_id: int) -> Optional[bytes]:
+        cv, ct = self.store.conv(conv_id), self.store.contact_by_conv(conv_id)
+        with tempfile.TemporaryDirectory() as td:
+            path = os.path.join(td, "kp.pdf")
+            if not report.build_kp(path, cv, ct, ct.get("lang") or "uz", self.kb.data, self.s.pdf_font):
+                return None
+            with open(path, "rb") as fh:
+                return fh.read()
+
+    async def _manager_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        q = update.callback_query
+        lang_m = self.s.report_lang
+        in_sup = self._is_support_chat(update)                       # Support guruhi: a'zolar operativ amallarni bosa oladi
+        if not (self._is_manager_chat(update) or in_sup):
+            self.store.log("security", "manager_button_outside_group", f"user:{q.from_user.id}")
+            return await q.answer("⛔", show_alert=True)
+        if not in_sup and not await self._manager_ok(q.from_user.id):
+            self.store.log("security", "manager_denied", f"user:{q.from_user.id}")
+            return await q.answer(tr("denied", lang_m), show_alert=True)
+        parsed = parse_mg(q.data or "")
+        if not parsed:
+            self.store.log("security", "bad_callback", f"user:{q.from_user.id}")
+            return await q.answer("⛔", show_alert=True)
+        if in_sup and parsed[0] in MANAGER_ONLY and not self._is_manager_id(q.from_user.id):
+            self.store.log("security", "support_member_tried_manager_action", f"user:{q.from_user.id}", parsed[0])
+            return await q.answer("🔒 Bu amal faqat menejer uchun", show_alert=True)
+        action, conv_id, rest = parsed
+        cv = self.store.conv(conv_id)
+        ct = self.store.contact_by_conv(conv_id)
+        who = clean_field(q.from_user.full_name, 60)
+        if not cv or not ct:
+            return await q.answer("conv topilmadi", show_alert=True)
+        mchat, mmsg = q.message.chat_id, q.message.message_id
+        self.store.log(f"manager:{q.from_user.id}", f"mg_{action}", str(conv_id))
+
+        uid, now = q.from_user.id, time.time()
+        take = {"manager_id": uid, "manager_name": who, "claimed_ts": cv.get("claimed_ts") or now}      # lidni "olgan" menejer va vaqti
+
+        if action == "claim":
+            if cv.get("manager_id") and cv["manager_id"] != uid:
+                return await q.answer(f"Allaqachon olingan: {cv.get('manager_name')}", show_alert=True)
+            self.store.update_conv(conv_id, **take)
+            self.crm.emit("lead.claimed", self.store.conv(conv_id), ct, self.s.public_base_url)
+            await q.answer("✅")
+            await self.refresh_card(conv_id)                  # holat kartaning o'zida yangilanadi (alohida xabar yo'q)
+        elif action == "done":
+            upd: Dict[str, Any] = {"lead_status": "done", "done_ts": now}
+            if not cv.get("manager_id"):
+                upd.update(take)
+            self.store.update_conv(conv_id, **upd)
+            self.crm.emit("lead.done", self.store.conv(conv_id), ct, self.s.public_base_url)
+            await q.answer("✅")
+            await self.refresh_card(conv_id)
+        elif action == "cont":                                # operator mijoz bilan bog'landi → mijozdan xizmat bahosi so'raladi
+            first = not cv.get("contacted_ts")
+            upd = {"lead_status": "done", "done_ts": now, "contacted_ts": cv.get("contacted_ts") or now, "contacted_by": cv.get("contacted_by") or who}
+            if not cv.get("manager_id"):
+                upd.update(take)
+            self.store.update_conv(conv_id, **upd)
+            sid = self.store.add_service(conv_id, cv.get("handoff_ts") or cv.get("reported_ts"), uid, who) if first else None
+            self.crm.emit("lead.contacted", self.store.conv(conv_id), ct, self.s.public_base_url)
+            await q.answer("📞 Bog'lanildi — mijozdan baho so'raladi" if first else "📞")
+            await self.refresh_card(conv_id)
+            if sid:
+                await self._ask_service_rating(ct, sid, conv_id)
+        elif action == "pend":
+            upd = {"lead_status": "pending", "done_ts": None}
+            if cv.get("status") == "rejected":
+                upd["status"] = "handed_off" if cv.get("human_mode") else "reported"
+            self.store.update_conv(conv_id, **upd)
+            await q.answer("⏳")
+            await self.refresh_card(conv_id)
+        elif action == "join":
+            self.store.update_conv(conv_id, manager_id=uid, manager_name=who, claimed_ts=cv.get("claimed_ts") or now,
+                                   human_mode=1, status="handed_off", last_bot_ts=now)
+            await q.answer("💬 Bot to'xtadi — mijozga yozish uchun shu kartaga reply qiling")
+            await self.send_to_client(ct, tr("human_joined", ct.get("lang")))
+            await self.refresh_card(conv_id)
+        elif action == "ask":
+            await q.answer("✍️")
+            self.store.update_conv(conv_id, human_mode=0, status="active")
+            async with self.locks[self._lock_key(ct)]:
+                reply = await self.brain.handle(
+                    conv_id, [{"type": "text", "text": "(the manager asks you to continue; see <state>.manager_request)"}], "",
+                    is_button=True, store_user=False,
+                    extra={"resume": True, "manager_request": "Ask the client ONE short clarifying question about the most valuable missing detail "
+                                                              "(use missing_gold_questions). Do not repeat earlier questions."})
+                await self.push_reply(context, ct, reply, conv_id)
+            await self.refresh_card(conv_id)
+        elif action == "rej":                                 # rad etish sabablari kartaning o'zida (alohida xabar yo'q)
+            await q.answer()
+            try:
+                await q.edit_message_reply_markup(self._card_markup(cv, reasons=True))
+            except BadRequest:
+                pass
+        elif action == "back":
+            await q.answer()
+            await self.refresh_card(conv_id)
+        elif action == "rr":
+            reason = rest[0]
+            upd = {"status": "rejected", "lead_status": "rejected"}
+            if not cv.get("manager_id"):
+                upd.update(take)
+            self.store.update_conv(conv_id, **upd)
+            self.store.merge_slots(conv_id, {"_reject_reason": reason})
+            self.store.log(f"manager:{uid}", "reject_reason", str(conv_id), reason)
+            self.store._q("INSERT INTO outcomes(conv_id,result,reason,ts) VALUES(?,?,?,?)", (conv_id, "lost", reason, now))
+            self.crm.emit("lead.rejected", self.store.conv(conv_id), ct, self.s.public_base_url)
+            await q.answer("❌")
+            await self.refresh_card(conv_id)
+        elif action == "show":                                # /pending ro'yxatidan: shu mijozning kartasiga o'tkazadi
+            await q.answer()
+            sup_here = bool(self.s.support_chat_id) and mchat == self.s.support_chat_id
+            here = self.store.support_card(conv_id, mchat) if sup_here else cv.get("report_msg_id")
+            if here:
+                await self._send_threaded(mchat, f"👆 conv#{conv_id}", here)
+            elif sup_here:
+                await self._mirror_to_support(conv_id)               # guruhda hali kartasi yo'q — yaratamiz
+            else:
+                await self.publish_card(conv_id)
+        elif action == "kp":      # 1) KP tayyorlash → menejerga ko'rik uchun
+            await q.answer("📄")
+            data = await self._make_kp(conv_id)
+            if not data:
+                return await context.bot.send_message(mchat, "⚠️ KP yaratilmadi (PDF shrifti topilmadi: PDF_FONT_PATH).", reply_to_message_id=mmsg)
+            kb = InlineKeyboardMarkup([[InlineKeyboardButton("✅ Mijozga yuborish", callback_data=f"mg:kps:{conv_id}")]])
+            await context.bot.send_document(mchat, data, filename=f"KP_{conv_id}.pdf", caption="📄 KP loyihasi — ko'rib chiqing. Tasdiqlasangiz mijozga yuboriladi.",
+                                            reply_markup=kb, reply_to_message_id=mmsg)
+        elif action == "kps":     # 2) menejer tasdig'i bilan mijozga
+            if ct["channel"] != "telegram":
+                return await q.answer("Instagram/Messenger'ga PDF yuborilmaydi — faylni qo'lda yuboring.", show_alert=True)
+            data = await self._make_kp(conv_id)
+            if not data:
+                return await q.answer("KP yaratilmadi", show_alert=True)
+            await context.bot.send_document(int(ct["ext_id"]), data, filename="Commercial_proposal.pdf", caption=tr("kp_caption", ct.get("lang")))
+            self.store.log(f"manager:{q.from_user.id}", "kp_sent", str(conv_id))
+            await q.answer("✅ Yuborildi", show_alert=True)
+
+    async def _manager_message(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Menejer yoki Support a'zosi kartaga (yoki mijoz xabariga) reply qilsa — mijozga yetkaziladi. Reply = suhbatni qo'lga olish: bot to'xtaydi
+        (inson rejimi), lidni shu odam oladi. Menejer chatida faqat ruxsat etilgan menejerlar; Support guruhida — guruh a'zolari."""
+        m = update.message
+        if not m.reply_to_message or not m.text or getattr(m.from_user, "is_bot", False):
+            return
+        in_sup = self._is_support_chat(update)
+        if not in_sup and not await self._manager_ok(m.from_user.id):
+            self.store.log("security", "manager_denied", f"user:{m.from_user.id}")
+            return
+        rid = m.reply_to_message.message_id
+        if in_sup:
+            conv_id = self.fwd_support.get((update.effective_chat.id, rid)) or self.store.support_card_conv(update.effective_chat.id, rid)
+            cv = self.store.conv(conv_id) if conv_id else None
+        else:
+            conv_id = self.fwd_map.get(rid)
+            cv = self.store.conv(conv_id) if conv_id else None
+            if not cv:
+                cv = self.store.conv_by_report_msg(rid)
+        if not cv:
+            return
+        ct = self.store.contact_by_conv(cv["id"])
+        text = clean_text(m.text, 3500)
+        now = time.time()
+        joined = not cv.get("human_mode")
+        claim: Dict[str, Any] = {}
+        if not cv.get("manager_id"):         # javob bergan odam lidni oladi (aks holda hech kim olmagan deb 15 daqiqadan keyin bot o'zi davom etardi)
+            claim = dict(manager_id=m.from_user.id, manager_name=clean_field(getattr(m.from_user, "full_name", "") or "", 60),
+                         claimed_ts=cv.get("claimed_ts") or now)
+        if joined:      # bot odam bilan bir vaqtda gapirmasin
+            self.store.update_conv(cv["id"], human_mode=1, status="handed_off", last_bot_ts=now, **claim)
+            await self.send_to_client(ct, tr("human_joined", ct.get("lang")))
+        elif claim:
+            self.store.update_conv(cv["id"], **claim)
+        ok = await self.send_to_client(ct, text, plain=True)      # formatsiz: qo'sh escape ham, HTML in'ektsiya ham yo'q
+        if not ok:
+            await m.reply_text("⚠️ Yetkazilmadi: Meta 24 soatlik oynasi yopilgan yoki xatolik.")
+            return
+        self.store.add_message(cv["id"], "assistant", f"[manager] {text}")
+        self.store.update_conv(cv["id"], last_bot_ts=time.time())
+        self.store.log(f"manager:{m.from_user.id}", "manager_reply", str(cv["id"]))
+        if joined or claim:
+            await self.refresh_card(cv["id"])                    # kartada "suhbatda · xodim" holati
+
+    # ------------------------------------------------------------- jobs
+    async def job_handoff_timeout(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Mijoz operatordan KEYIN yozdi, lekin hech kim (menejer ham) javob bermadi → suhbat qotib qolmasin: bot halol izoh bilan auditni davom ettiradi."""
+        now = time.time()
+        for cv in self.store.stale_handoffs(now - max(1, self.s.handoff_timeout_min) * 60, now - 86400):
+            try:
+                ct = self.store.contact_by_conv(cv["id"])
+                if not ct or self.store.is_blocked(ct["id"]) or cv.get("route") == "other":
+                    continue
+                reason = (cv.get("slots") or {}).get("_handoff_reason")
+                async with self.locks[self._lock_key(ct)]:
+                    reply = await self.resume_reply(cv["id"], reason, note_key="handoff_timeout")
+                    await self.push_reply(context, ct, reply, cv["id"])
+                await self.refresh_card(cv["id"])
+            except Exception:  # noqa: BLE001
+                log.exception("handoff timeout job failed for %s", cv["id"])
+
+    async def job_silence(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """30 daqiqa jimlikdan keyin avtomatik hisobot (TZ 6) + menejersiz qolgan hisobotlarni yetkazish."""
+        await self.flush_backlog()
+        for cv in self.store.silent_unreported(1800):
+            try:
+                if cv.get("route") == "other":
+                    continue
+                self._finalize_score(cv["id"])
+                await self.do_report(cv["id"])
+            except Exception:  # noqa: BLE001
+                log.exception("silence job failed for %s", cv["id"])
+
+    @staticmethod
+    def _audit_finished(cv: Dict[str, Any]) -> bool:
+        s = cv.get("slots") or {}
+        return bool((s.get("_tpl") or {}).get("done") or cv.get("card_stage") == "final" or cv.get("pdf_sent") or cv.get("status") == "ready")
+
+    async def job_reminders(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Javobsiz mijozga 2 soatdan, keyin 24 soatdan keyin bitta eslatma — undan keyin to'xtaydi (TZ 5.2).
+        Meta kanallarida 24 soatlik oyna yopilgan bo'lsa yuborilmaydi."""
+        for stage, age, key in ((0, 2 * 3600, "nudge1"), (1, 24 * 3600, "nudge2")):
+            for cv in self.store.needing_reminder(stage, age):
+                if self._audit_finished(cv):                         # audit TUGAGAN mijozga "auditni davom ettiramizmi?" deyilmaydi
+                    self.store.update_conv(cv["id"], reminder_stage=3)
+                    continue
+                ct = self.store.contact_by_conv(cv["id"])
+                if not ct or cv.get("route") == "other" or self.store.is_blocked(ct["id"]):
+                    continue
+                ok = await self.send_to_client(ct, tr(key, ct.get("lang")))
+                self.store.update_conv(cv["id"], reminder_stage=stage + 1 if ok else 3, **({"last_bot_ts": time.time()} if ok else {}))
+
+    async def job_crm(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Navbatni BITO/webhook'ga yuboradi; muvaffaqiyat va muammolar haqida menejerlarga xabar beradi."""
+        try:
+            await self.crm.flush()
+        except Exception:  # noqa: BLE001
+            log.exception("crm flush failed")
+            return
+        for r in self.crm.last_results:
+            if r.get("sink") == "bito" and r.get("order_created") and self.s.manager_chat_id:
+                cv = self.store.conv(r.get("conv_id"))
+                try:
+                    await self._send(self.bot, self.s.manager_chat_id,
+                                     f"📥 BITO CRM: lid #{r['conv_id']} → mijoz + buyurtma («Yangi») + vazifa yaratildi ✅",
+                                     plain=True, reply_to_message_id=(cv or {}).get("report_msg_id"))
+                except TelegramError:
+                    pass
+        dead = self.store._q("SELECT count(*) n FROM outbox WHERE sink='bito' AND done=2")[0]["n"]
+        if dead:
+            await self._alert_once("bito_dead", f"⚠️ BITO'ga yozilmagan lidlar: {dead} ta. BITO_MCP_URL/BITO_API_TOKEN/ruxsatni tekshiring "
+                                                f"(admin panel → CRM navbati). Lidlar Telegram guruhda saqlangan.", hours=6)
+
+    async def job_digest(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Kunlik xulosa (19:00): bugungi analitika + kutilayotgan lidlar — BITTA xabarda (tugmalar bilan)."""
+        if not self.s.manager_chat_id:
+            return
+        lang = self.s.report_lang
+        text = analytics.format_text(analytics.compute(self.store, analytics.period_start("today", tz=self.tz)), "today", lang)
+        rows = analytics.keyboard("today", lang)
+        pend = self.store.pending_leads()
+        if pend:
+            ptext, prows = analytics.format_pending(pend, lang)
+            text, rows = text + "\n\n" + ptext, prows + rows
+        markup = InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in rows])
+        await self._send(context.bot, self.s.manager_chat_id, text, safe_html=True, reply_markup=markup)
+
+    async def job_maintenance(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Kunlik: saqlash muddati (retention) tozalash, eski kvotalarni o'chirish, audit-log yaxlitligini tekshirish."""
+        try:
+            self.store.purge(self.s.retention_days)
+            self.store._q("DELETE FROM kv WHERE k LIKE 'q:%' AND k NOT LIKE ?", (f"%:{dt.date.today().isoformat()}",))
+            self.store._q("DELETE FROM kv WHERE k LIKE 'ack:%'")
+            ok, bad = self.store.verify_audit()
+            if not ok:
+                await self._alert_once("audit_broken", f"🚨 XAVFSIZLIK: audit-log yaxlitligi buzilgan (qator #{bad}). "
+                                                       f"Bazaga ruxsatsiz o'zgartirish bo'lgan bo'lishi mumkin.", hours=24)
+        except Exception:  # noqa: BLE001
+            log.exception("maintenance failed")

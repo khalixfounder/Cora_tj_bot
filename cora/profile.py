@@ -1,0 +1,66 @@
+"""Botning Telegram profili: tavsif, qisqa tavsif va buyruqlar menyusi. Har ishga tushganda yangilanadi (idempotent).
+
+BOSHLANISH TILI: Tojikiston bozori uchun tavsif (bot ochilganda "Start" dan oldin ko'rinadigan matn) HAR DOIM tojik + rus tilida.
+Mijozning Telegram interfeysi inglizcha/o'zbekcha bo'lsa ham shu matn chiqadi (inglizcha/o'zbekcha matn faqat /start dagi til tugmasi bilan tanlanadi).
+Faqat ruscha interfeysda — ruscha, tojikcha interfeysda ("tg") — tojikcha.
+"""
+from __future__ import annotations
+
+import logging
+from typing import Dict, List, Optional, Tuple
+
+from telegram import BotCommand, BotCommandScopeChat
+from telegram.error import TelegramError
+
+log = logging.getLogger("cora.profile")
+
+_TJ = ("CORA — ёрдамчии рақамии BITO дар Тоҷикистон. Дар 3 дақиқа тиҷорати шуморо таҳлил мекунам ва мегӯям, ки дар куҷо пул гум мешавад 💸 «Start»-ро пахш кунед.")
+_RU = ("CORA — цифровой консультант BITO в Таджикистане. За 3 минуты проанализирую ваш бизнес и покажу, где вы теряете деньги 💸 Нажмите «Старт».")
+_BI = _TJ + "\n\n" + _RU                                                    # тоҷикӣ + русский
+_SHORT_TJ = "Аудити AI-и тиҷорати шумо аз BITO — дар 3 дақиқа"
+_SHORT_RU = "AI-аудит вашего бизнеса от BITO — за 3 минуты"
+_SHORT_BI = "AI-аудит · Аудити AI — BITO · 3 дақиқа / минуты"               # Telegram: ko'pi bilan 120 belgi
+
+DESC: Dict[Optional[str], Tuple[str, str]] = {
+    None: (_BI, _SHORT_BI),
+    "ru": (_RU, _SHORT_RU),
+    "tg": (_TJ, _SHORT_TJ),
+    "uz": (_BI, _SHORT_BI),        # o'zbek/ingliz interfeysi ham tojik+rus ko'radi (til tugmasi bilan o'zgartiriladi)
+    "en": (_BI, _SHORT_BI),
+}
+
+_CM_TJ = [("start", "Оғози аудит"), ("operator", "Даъвати оператор"), ("help", "Кӯмак"), ("delete", "Нест кардани маълумотам")]
+_CM_RU = [("start", "Начать аудит"), ("operator", "Позвать оператора"), ("help", "Помощь"), ("delete", "Удалить мои данные")]
+_CM_BI = [("start", "Оғоз · Начать"), ("operator", "Оператор"), ("help", "Кӯмак · Помощь"), ("delete", "Нест кардан · Удалить данные")]
+CMDS: Dict[Optional[str], List[Tuple[str, str]]] = {None: _CM_BI, "ru": _CM_RU, "tg": _CM_TJ, "uz": _CM_BI, "en": _CM_BI}
+
+# Menejer chatida (faqat o'sha chat uchun) ko'rinadigan buyruqlar — menejer tili: o'zbekcha
+MANAGER_CMDS: List[Tuple[str, str]] = [
+    ("analytics", "📊 Analitika (bugun · 7 kun · 30 kun · hammasi)"), ("pending", "⏳ Kutilayotgan lidlar"),
+    ("settings", "🔔 Bildirishnomalar (qaysi lid ovoz bilan kelsin)"), ("status", "🤖 Bot holati"), ("start", "🧪 Botni mijoz sifatida sinash"),
+]
+
+
+async def setup_bot_profile(bot) -> int:
+    """Muvaffaqiyatli chaqiruvlar soni. Xato bo'lsa ham bot ishlashda davom etadi."""
+    ok = 0
+    for lang in DESC:
+        kw = {"language_code": lang} if lang else {}
+        for call, args in ((bot.set_my_description, (DESC[lang][0],)), (bot.set_my_short_description, (DESC[lang][1],)),
+                           (bot.set_my_commands, ([BotCommand(c, d) for c, d in CMDS[lang]],))):
+            try:
+                await call(*args, **kw)
+                ok += 1
+            except TelegramError as e:
+                log.warning("bot profili (%s) yangilanmadi: %s", lang or "default", type(e).__name__)
+    return ok
+
+
+async def setup_manager_menu(bot, chat_id: int) -> bool:
+    """Menejer chati uchun alohida buyruqlar menyusi (analytics/pending/settings...). Xato bo'lsa — jim."""
+    try:
+        await bot.set_my_commands([BotCommand(c, d) for c, d in MANAGER_CMDS], scope=BotCommandScopeChat(chat_id))
+        return True
+    except TelegramError as e:
+        log.warning("menejer menyusi o'rnatilmadi: %s", type(e).__name__)
+        return False
