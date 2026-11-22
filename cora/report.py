@@ -143,6 +143,7 @@ def _status_line(cv: Dict[str, Any], lb: Dict[str, Any]) -> str:
 
 
 PROBLEM_LBL = {"uz": "MUAMMO", "ru": "ПРОБЛЕМА", "en": "PROBLEM"}
+RETURNING = {"uz": "Qaytgan mijoz (oldingi murojaat: conv#{id})", "ru": "Повторное обращение (прежнее: conv#{id})", "en": "Returning client (previous: conv#{id})"}
 PROBLEM_DONE = {"uz": "✅ Tugatildi (hal qilindi)", "ru": "✅ Решено", "en": "✅ Resolved"}
 
 
@@ -155,6 +156,8 @@ def build_report(cv: Dict[str, Any], ct: Dict[str, Any], lang: str = "uz", hando
     lines.append(_status_line(cv, lb))
     if tier == "A" and cv.get("lead_status", "pending") == "pending":
         lines.append(f"🔔 <b>{lb['call15']}</b>")
+    if s.get("_prev_conv"):                                                 # qaytgan mijoz — yangi mijoz emas
+        lines.append(f"🔁 <i>{RETURNING.get(lang, RETURNING['uz']).format(id=s['_prev_conv'])}</i>")
     if s.get("problem"):                                                    # «🆘 Muammo» — mijozning o'z so'zlari bilan, kartaning tepasida
         lines.append(f"🆘 <b>{PROBLEM_LBL.get(lang, PROBLEM_LBL['uz'])}:</b> {_e(str(s['problem'])[:900])}")
     elif handoff_reason:

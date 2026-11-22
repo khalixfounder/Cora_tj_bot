@@ -70,6 +70,69 @@ def test_admin_broadcast_needs_confirmation_and_reaches_every_client(tmp_path):
         return NS(callback_query=q, effective_chat=NS(id=900, type="private"), effective_user=q.from_user)
     run(cora.on_callback(cb("bc:go"), ctx))
     got = sorted(c for c, t, _ in cora.bot.sent if t == "Yangi aksiya!")
-    assert got == [11, 12, 13] and "3 ta yetkazildi" in cora.bot.sent[-1][1]
+    assert got == [11, 12, 13] and "3 ta mijozga" in cora.bot.sent[-1][1]
     run(cora.on_callback(cb("bc:go"), ctx))                                          # ikkinchi bosish — qayta yubormaydi
     assert sorted(c for c, t, _ in cora.bot.sent if t == "Yangi aksiya!") == [11, 12, 13]
+
+
+
+def test_broadcast_simple_flow_command_then_message_then_confirm(tmp_path):
+    """Skrinshot: «/xabar» → yo'riqnoma → admin e'lonni yozdi, lekin u mijoz javobi bo'lib ketdi. Endi: /xabar → keyingi xabar = e'lon."""
+    from types import SimpleNamespace as NS
+    cora, st, ctx = tbot(tmp_path, manager=900)
+    for uid in ("11", "12"):
+        st.get_or_create("telegram", uid, "M")
+    ctx.args = []
+    run(cora.cmd_broadcast(tg_update(uid=900, chat=900, text="/xabar"), ctx))
+    assert "E'lonni hozir shu yerga yuboring" in cora.bot.sent[-1][1]
+    msg = tg_update(uid=900, chat=900, text="Assalomu aleykum, yangi aksiya!")
+    msg.message.message_id = 77
+    assert run(cora._bcast_capture(msg, ctx)) is True                                 # mijoz oqimiga o'tmadi — e'lon sifatida olindi
+    assert "Qabul qiluvchilar: <b>2</b>" in cora.bot.sent[-1][1]
+    assert not cora.store.history(st.get_or_create("telegram", "900")["conv"]["id"])   # admin sinov suhbatiga yozilmadi
+    assert run(cora._bcast_capture(tg_update(uid=900, chat=900, text="keyingi oddiy xabar"), ctx)) is False   # faqat bitta xabar olinadi
+
+    def cb(data):
+        async def noop(*a, **k):
+            return None
+        q = NS(data=data, from_user=NS(id=900, full_name="Admin"), message=NS(chat_id=900, message_id=5), answer=noop, edit_message_reply_markup=noop)
+        return NS(callback_query=q, effective_chat=NS(id=900, type="private"), effective_user=q.from_user)
+    run(cora.on_callback(cb("bc:go"), ctx))
+    copies = sorted(c for c, *_ in cora.bot.copied)
+    assert copies == [11, 12] and all(fr == 900 and mid == 77 for _, fr, mid, _ in cora.bot.copied)
+    run(cora.cmd_broadcast(tg_update(uid=900, chat=900, text="/xabar"), ctx))
+    assert run(cora._bcast_capture(tg_update(uid=900, chat=900, text="bekor"), ctx)) is True
+    assert "Bekor qilindi" in cora.bot.sent[-1][1]
+
+
+
+def test_broadcast_reaches_clients_groups_and_admin_channels(tmp_path):
+    """«hammaga — guruh, kanallar hammasiga bittada e'lon»: mijozlar + bot a'zo guruhlar + admin qo'shgan kanallar; «faqat mijozlarga» ham bor."""
+    from types import SimpleNamespace as NS
+    from tests.test_group_assistant import gmsg
+    cora, st, ctx = tbot(tmp_path, manager=900)
+    st.get_or_create("telegram", "11", "M")
+    run(cora._log_update(gmsg(-7001, 555, "salom"), ctx))                            # bot oldindan a'zo bo'lgan guruh — yozuvdan taniladi
+    def member(chat_id, ctype, by, status="administrator"):
+        return NS(my_chat_member=NS(chat=NS(id=chat_id, type=ctype, title="Kanal"), new_chat_member=NS(status=status),
+                                    from_user=NS(id=by, is_bot=False, language_code="ru")))
+    run(cora.on_my_chat_member(member(-8001, "channel", 900), ctx))                  # admin qo'shgan kanal — qoladi
+    run(cora.on_my_chat_member(member(-8002, "channel", 555), ctx))                  # begona kanal — chiqadi
+    assert -8002 in cora.bot.left and -8001 not in cora.bot.left
+    run(cora.on_my_chat_member(member(-7002, "supergroup", 555, "member"), ctx))     # yangi guruh
+    run(cora.on_my_chat_member(member(-7002, "supergroup", 555, "kicked"), ctx))     # chiqarib yuborildi — ro'yxatdan tushadi
+    ctx.args = []
+    run(cora.cmd_broadcast(tg_update(uid=900, chat=900, text="/xabar"), ctx))
+    m = tg_update(uid=900, chat=900, text="E'lon!")
+    m.message.message_id = 55
+    run(cora._bcast_capture(m, ctx))
+    assert "mijozlar 1 · guruhlar 1 · kanallar 1" in cora.bot.sent[-1][1] and "bc:dm" in str(cora.bot.sent[-1][2]["reply_markup"])
+
+    def cb(data):
+        async def noop(*a, **k):
+            return None
+        q = NS(data=data, from_user=NS(id=900, full_name="Admin"), message=NS(chat_id=900, message_id=5), answer=noop, edit_message_reply_markup=noop)
+        return NS(callback_query=q, effective_chat=NS(id=900, type="private"), effective_user=q.from_user)
+    run(cora.on_callback(cb("bc:go"), ctx))
+    assert sorted(c for c, *_ in cora.bot.copied) == [-8001, -7001, 11]
+    assert "1 ta mijozga va 2 ta guruh/kanalga" in cora.bot.sent[-1][1]

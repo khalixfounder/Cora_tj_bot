@@ -216,6 +216,14 @@ T: Dict[str, Dict[str, str]] = {
         "uz": "🙏 Rahmat! {name} ishi haqida qisqa izoh qoldiring — bu bizga yaxshilanishga yordam beradi.",
         "en": "🙏 Thank you! Leave a short comment about {name}'s work — it helps us improve.",
     },
+    # qaytgan mijoz /start bosganda: tanib, ismi bilan kutib oladi (ma'lumotlari qayta so'ralmaydi)
+    "welcome_back": {
+        "tj": "👋 Аз дубора дидани шумо шодам{name}! Шуморо дар ёд дорам 🙂\nЧӣ кор кунем? Аудитро идома медиҳем, савол диҳед (масалан «нарх чанд аст?») ё мушкилотро нависед.",
+        "ru": "👋 Рада снова вас видеть{name}! Я вас помню 🙂\nЧем займёмся? Продолжим аудит, задайте вопрос (например «сколько стоит?») или сообщите о проблеме.",
+        "uz": "👋 Yana ko'rishganimizdan xursandman{name}! Sizni eslayman 🙂\nNima qilamiz? Auditni davom ettiramiz, savol bering (masalan «narxi qancha?») yoki muammoingizni yozing.",
+        "en": "👋 Good to see you again{name}! I remember you 🙂\nWhat shall we do? Continue the audit, ask a question (e.g. “how much does it cost?”) or report a problem.",
+    },
+    "btn_continue": {"tj": "🚀 Идома медиҳем", "ru": "🚀 Продолжим", "uz": "🚀 Davom etamiz", "en": "🚀 Continue"},
     "stale_button": {
         "tj": "Тугма кӯҳна шуд — саволи ҷориро дубора мефиристам 👇",
         "ru": "Кнопка устарела — повторяю текущий вопрос 👇",

@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS support_cards(
 CREATE TABLE IF NOT EXISTS kb_gaps(
   id INTEGER PRIMARY KEY, h TEXT UNIQUE NOT NULL, q_enc TEXT, lang TEXT, src TEXT, n INTEGER DEFAULT 1,
   first_ts REAL, last_ts REAL, status TEXT DEFAULT 'open');
+CREATE TABLE IF NOT EXISTS chats(
+  chat_id INTEGER PRIMARY KEY, type TEXT, title TEXT, active INTEGER DEFAULT 1, ts REAL);
 CREATE TABLE IF NOT EXISTS kb_learned(
   id INTEGER PRIMARY KEY, q_enc TEXT, a_enc TEXT, lang TEXT, ts REAL, by_user TEXT, gap_id INTEGER);
 """
@@ -77,6 +79,7 @@ CONV_COLS = {"state", "slots", "fatigue", "questions", "unclear", "price_asks", 
              "handoff_ts", "contacted_ts", "contacted_by", "svc_rating"}
 CONTACT_COLS = {"name", "phone", "lang", "script", "consent", "strikes", "strike_ts", "blocked_until", "username"}
 LIST_SLOTS = {"pains", "quotes", "manager_notes"}
+CARRY_SLOTS = ("name", "city", "sector", "business_name", "branches", "employees", "warehouses", "current_system", "cash_register", "products")
 MAX_MSG = 8000
 
 # UPDATE so'rovlari OLDINDAN qurilgan (ustun nomlari faqat shu ichki oq ro'yxatdan); noma'lum ustun = KeyError/ValueError.
@@ -207,9 +210,19 @@ class Store:
         return self._hydrate_conv(dict(r[0])) if r else None
 
     def new_conv(self, contact_id: int) -> Dict[str, Any]:
-        """Yangi suhbat (mijoz /start bilan qayta boshlaganda). Kontakt ma'lumoti (ism, telefon) saqlanadi."""
+        """Yangi suhbat (mijoz /start bilan qayta boshlaganda). Kontakt ma'lumoti (ism, telefon) saqlanadi; QAYTGAN mijozning doimiy profili
+        (ism, shahar, soha, hajm, hisob tizimi) yangi suhbatga ko'chadi — bot uni tanib, bu savollarni qayta bermaydi.
+        has_data qo'yilmaydi: jimlik taymeri eski ma'lumot bilan "yangi lid" kartasini yubormasligi uchun."""
+        prev = self.latest_conv(contact_id)
         self._q("INSERT INTO conv(contact_id,created,last_user_ts) VALUES(?,?,?)", (contact_id, time.time(), time.time()))
-        return self.latest_conv(contact_id)
+        cv = self.latest_conv(contact_id)
+        if prev and cv:
+            keep = {k: prev["slots"][k] for k in CARRY_SLOTS if prev["slots"].get(k) not in (None, "", [], {})}
+            if keep or prev.get("reported_ts"):
+                keep["_prev_conv"] = prev["id"]
+                self.update_conv(cv["id"], slots=keep)
+                cv = self.latest_conv(contact_id)
+        return cv
 
     def unreported_closed(self) -> List[Dict[str, Any]]:
         """Yakunlangan yoki operatorga o'tgan, lekin menejerga HISOBOT YUBORILMAGAN suhbatlar (menejer ulanmagan paytda qolganlar)."""
@@ -417,6 +430,17 @@ class Store:
         if blocked_until:
             self.log("system", "contact_blocked", f"contact:{contact_id}", {"hours": block_hours})
         return blocked_until is not None
+
+    # -- bot a'zo bo'lgan guruh va kanallar (ommaviy e'lon uchun) ----------------------------------------------
+    def chat_seen(self, chat_id: int, ctype: str, title: str = "") -> None:
+        self._q("INSERT INTO chats(chat_id,type,title,active,ts) VALUES(?,?,?,1,?) ON CONFLICT(chat_id) DO UPDATE SET "
+                "type=excluded.type, title=excluded.title, active=1, ts=excluded.ts", (chat_id, (ctype or "")[:12], (title or "")[:80], time.time()))
+
+    def chat_gone(self, chat_id: int) -> None:
+        self._q("UPDATE chats SET active=0 WHERE chat_id=?", (chat_id,))
+
+    def chat_targets(self) -> List[Tuple[int, str]]:
+        return [(int(r["chat_id"]), r["type"]) for r in self._q("SELECT chat_id, type FROM chats WHERE active=1")]
 
     def broadcast_targets(self) -> List[str]:
         """Ommaviy xabar uchun: Telegram mijozlari (botga o'zi yozgan), bloklanmagan; /delete qilganlar bazada yo'q."""

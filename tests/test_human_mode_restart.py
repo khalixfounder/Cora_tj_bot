@@ -38,16 +38,16 @@ def test_start_and_go_work_again_when_nobody_from_staff_is_active(tmp_path):
     run(cora.cmd_start(tg_update(uid=5, text="/start"), ctx))
     assert len(convs(st)) == 2                                                    # yangi suhbat
     chat, text, kw = cora.bot.sent[-1]
-    assert "Салом" in text and kw["reply_markup"] is not None                     # tojik+rus salomlashuv va tugmalar
+    assert "Rustam" in text and "eslayman" in text and kw["reply_markup"] is not None   # qaytgan mijoz: tanib, ismi bilan kutib oladi
     run(cora.on_callback(tg_user_cb("go:ru"), ctx))                               # «Начнём» — ENDI javob beradi
-    assert "Как вас зовут" in cora.bot.sent[-1][1]
+    assert "В каком городе" in cora.bot.sent[-1][1] and "Как вас зовут" not in cora.bot.sent[-1][1]   # ism va soha qayta so'ralmaydi
 
 
 def test_old_greeting_button_after_a_stale_human_session_starts_a_fresh_audit_instead_of_staying_silent(tmp_path):
     cora, st, ctx, cid = stuck_client(tmp_path, staff_ago=2 * 3600)               # xodim 2 soat oldin yozgan
     n = len(cora.bot.sent)
     run(cora.on_callback(tg_user_cb("go"), ctx))                                  # skrinshot: «Boshlaymiz» — jim qolardi
-    assert len(cora.bot.sent) == n + 1 and "Ismingizni" in cora.bot.sent[-1][1]
+    assert len(cora.bot.sent) == n + 1 and "Qaysi shaharda" in cora.bot.sent[-1][1]       # ism, soha ma'lum — keyingi savoldan
     assert st.conv(cid)["human_mode"] == 0 and st.conv(cid)["status"] == "reported" and len(convs(st)) == 2
 
 
@@ -62,7 +62,7 @@ def test_while_staff_is_active_go_explains_and_start_lets_the_client_leave(tmp_p
     say(cora, ctx, "Pos nima")                                                    # aniq savol: xodimga ham ketadi, bot ham javob beradi
     assert any(c == -100 and "Pos nima" in t for c, t, _ in cora.bot.sent) and "POS" in cora.bot.sent[-1][1]
     run(cora.cmd_start(tg_update(uid=5, text="/start"), ctx))                     # chiqish
-    assert st.conv(cid)["human_mode"] == 0 and len(convs(st)) == 2 and "Салом" in cora.bot.sent[-1][1]
+    assert st.conv(cid)["human_mode"] == 0 and len(convs(st)) == 2 and "Rustam" in cora.bot.sent[-1][1]
     assert any(c == -100 and "suhbatdan chiqdi" in t for c, t, _ in cora.bot.sent)
 
 
@@ -113,3 +113,20 @@ def test_every_update_kind_is_logged_without_user_text_or_ids(tmp_path, caplog):
     lines = [r.getMessage() for r in caplog.records]
     assert lines == ["update callback:go", "update command:start", "update text"]
     assert "992" not in " ".join(lines) and "telefon" not in " ".join(lines)
+
+
+
+def test_returning_client_is_recognised_not_treated_as_new(tmp_path):
+    """«oldingi mijozni tanishi kerak — har safar /start bosganda yangi mijoz deb qabul qilyapti»."""
+    cora, st, ctx, cid = stuck_client(tmp_path)
+    st.merge_slots(cid, {"city": "Xo'jand", "branches": 2, "employees": 7, "current_system": "excel", "pains": ["credit"]})
+    run(cora.cmd_start(tg_update(uid=5, text="/start"), ctx))
+    new = convs(st)[-1]["id"]
+    s = st.conv(new)["slots"]
+    assert new != cid and s["name"] == "Rustam" and s["city"] == "Xo'jand" and s["branches"] == 2 and s["_prev_conv"] == cid
+    assert "pains" not in s                                                       # audit javoblari (og'riq, byudjet) — yangidan
+    assert not st.conv(new)["has_data"]                                           # jimlik taymeri eski ma'lumot bilan "yangi lid" yubormaydi
+    assert "Rustam" in cora.bot.sent[-1][1] and "eslayman" in cora.bot.sent[-1][1]
+    from cora import report
+    card = report.build_report(st.conv(new), st.contact_by_conv(new), "uz")
+    assert f"conv#{cid}" in card and "Qaytgan mijoz" in card                     # menejer kartasida: qaytgan mijoz
