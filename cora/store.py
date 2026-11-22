@@ -418,6 +418,11 @@ class Store:
             self.log("system", "contact_blocked", f"contact:{contact_id}", {"hours": block_hours})
         return blocked_until is not None
 
+    def broadcast_targets(self) -> List[str]:
+        """Ommaviy xabar uchun: Telegram mijozlari (botga o'zi yozgan), bloklanmagan; /delete qilganlar bazada yo'q."""
+        rows = self._q("SELECT ext_id FROM contacts WHERE channel='telegram' AND (blocked_until IS NULL OR blocked_until < ?)", (time.time(),))
+        return [r["ext_id"] for r in rows if str(r["ext_id"]).lstrip("-").isdigit()]
+
     def is_blocked(self, contact_id: int) -> bool:
         r = self._q("SELECT blocked_until FROM contacts WHERE id=?", (contact_id,))
         return bool(r and r[0]["blocked_until"] and r[0]["blocked_until"] > time.time())

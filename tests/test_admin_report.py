@@ -48,3 +48,28 @@ def test_status_command_full_for_admin_short_for_staff(tmp_path):
     assert "Xodimlar reytingi" in cora.bot.sent[-1][1] and "an:today" in str(cora.bot.sent[-1][2]["reply_markup"])
     run(cora.job_digest(ctx))                                                        # kunlik xulosa ham to'liq
     assert any("Xodimlar reytingi" in t and "Kaspi" in t for c, t, _ in cora.bot.sent if c == -100)
+
+
+def test_admin_broadcast_needs_confirmation_and_reaches_every_client(tmp_path):
+    from types import SimpleNamespace as NS
+    cora, st, ctx = tbot(tmp_path, manager=900)
+    for uid in ("11", "12", "13"):
+        st.get_or_create("telegram", uid, "M")
+    bad = st.get_or_create("telegram", "14", "Spam")["contact"]["id"]
+    st.update_contact(bad, blocked_until=time.time() + 3600)                         # bloklangan — olmaydi
+    run(cora.cmd_broadcast(tg_update(uid=555, text="/xabar Salom hammaga"), ctx))    # begona — hech narsa
+    assert cora.bot.sent == []
+    run(cora.cmd_broadcast(tg_update(uid=900, chat=900, text="/xabar Yangi aksiya!"), ctx))
+    assert "Qabul qiluvchilar: <b>3</b>" in cora.bot.sent[-1][1] and "bc:go" in str(cora.bot.sent[-1][2]["reply_markup"])
+    assert not any(c in (11, 12, 13) for c, _, _ in cora.bot.sent)                  # tasdiqsiz hech kimga ketmadi
+
+    def cb(data, uid=900):
+        async def noop(*a, **k):
+            return None
+        q = NS(data=data, from_user=NS(id=uid, full_name="Admin"), message=NS(chat_id=900, message_id=5), answer=noop, edit_message_reply_markup=noop)
+        return NS(callback_query=q, effective_chat=NS(id=900, type="private"), effective_user=q.from_user)
+    run(cora.on_callback(cb("bc:go"), ctx))
+    got = sorted(c for c, t, _ in cora.bot.sent if t == "Yangi aksiya!")
+    assert got == [11, 12, 13] and "3 ta yetkazildi" in cora.bot.sent[-1][1]
+    run(cora.on_callback(cb("bc:go"), ctx))                                          # ikkinchi bosish — qayta yubormaydi
+    assert sorted(c for c, t, _ in cora.bot.sent if t == "Yangi aksiya!") == [11, 12, 13]

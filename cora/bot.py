@@ -96,6 +96,9 @@ TICKET_ASK = {"uz": "⏰ <b>{name}</b>, mijoz muammosi hal bo'ldimi? (conv#{id})
 STAFF_LEFT = {"uz": "↩️ Mijoz /start bosib suhbatdan chiqdi — endi bot javob beradi (conv#{id}).",
               "ru": "↩️ Клиент нажал /start и вышел из диалога — теперь отвечает бот (conv#{id}).",
               "en": "↩️ The client pressed /start and left the chat — the bot answers again (conv#{id})."}
+BCAST_HELP = ("📢 <b>Hamma mijozlarga xabar</b>\n1) Xabarni oddiy yozing (rasm, video, fayl ham bo'ladi).\n"
+              "2) Shu xabarga <b>reply</b> qilib <code>/xabar</code> deb yozing.\n   Yoki qisqasi: <code>/xabar Matn</code>\n"
+              "3) Bot nechta mijozga borishini ko'rsatadi — «✅ Yuborish» bosilgandagina jo'natiladi.")
 TICKET_NOBODY = {"uz": "hech kim olmadi", "ru": "никто не взял", "en": "nobody took it"}
 TICKET_BTN = {"uz": ("✅ Tugatildi", "⏳ Hali yo'q"), "ru": ("✅ Решено", "⏳ Ещё нет"), "en": ("✅ Resolved", "⏳ Not yet")}
 TICKET_LATER = {"uz": "⏳ 30 daqiqadan keyin yana so'rayman", "ru": "⏳ Спрошу снова через 30 минут", "en": "⏳ I'll ask again in 30 minutes"}
@@ -166,7 +169,8 @@ class CoraBot:
         self._bg: set = set()                                         # fon vazifalari (typing, tugma "soati") — GC'dan saqlanadi
         self.fwd_support: Dict[Tuple[int, int], int] = {}             # (Support guruhi, xabar id) -> conv_id
         self._grp_last: Dict[Tuple[int, str], float] = {}             # guruhda bir xil javob takrorlanmasin (spam/loop himoyasi)
-        self._vis_cache: Dict[int, Tuple[float, Optional[bool]]] = {}  # guruhda bot hamma xabarni ko'radimi (30 soniya keshlanadi)
+        self._vis_cache: Dict[int, Tuple[float, Optional[bool]]] = {}
+        self._bcast: Dict[int, Dict[str, Any]] = {}                   # admin tasdiqlashini kutayotgan ommaviy xabar  # guruhda bot hamma xabarni ko'radimi (30 soniya keshlanadi)
         self.mode = getattr(brain, "mode", "llm")
         self.qa = qa_mod.QA(kb)                                       # BITO bilim bazasi: kim nima so'rasa — tasdiqlangan javob
         self.qa.set_learned(store.learned_all())                      # menejer o'rgatgan javoblar (/teach) — qayta ishga tushganda ham
@@ -204,6 +208,7 @@ class CoraBot:
         app.add_handler(CommandHandler("settings", self.cmd_settings))
         app.add_handler(CommandHandler("status", self.cmd_status))
         app.add_handler(CommandHandler(["muammo", "problem"], self.cmd_problem))     # «🆘 Muammo»: mijoz muammosini yozadi → guruh + menejer
+        app.add_handler(CommandHandler(["xabar", "broadcast"], self.cmd_broadcast))    # admin: hamma mijozlarga bitta xabar (tasdiq bilan)
         app.add_handler(CommandHandler("ask", self.cmd_ask))                           # BITO bo'yicha savol (hamma joyda, hamma uchun)
         app.add_handler(CommandHandler("gaps", self.cmd_gaps))                         # menejer: javobsiz savollar
         app.add_handler(CommandHandler("teach", self.cmd_teach))                       # menejer: javob o'rgatish
@@ -1632,6 +1637,54 @@ class CoraBot:
             return
         await self._group_kb(update, context, addressed=True, staff=self._staff_group(update), text=q)
 
+    # ------------------------------------------------------------- 📢 ommaviy xabar (faqat admin, tasdiq bilan)
+    @guarded
+    async def cmd_broadcast(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Admin: xabar yozing → unga REPLY qilib /xabar (rasm, video, fayl ham bo'ladi) yoki '/xabar matn'. Avval ko'rinish va
+        "nechta mijozga" chiqadi; faqat «✅ Yuborish» bosilganda jo'natiladi."""
+        if not await self._manager_gate(update):
+            return
+        m, uid = update.message, update.effective_user.id
+        src = getattr(m, "reply_to_message", None)
+        text = self._cmd_arg(update)
+        if not src and not text:
+            return await self._reply_here(update, context, BCAST_HELP, safe_html=True)
+        targets = [t for t in self.store.broadcast_targets() if int(t) != uid and int(t) not in self.s.manager_user_ids]
+        self._bcast[uid] = {"chat": update.effective_chat.id, "mid": getattr(src, "message_id", None), "text": clean_text(text, 3500),
+                            "ts": time.time()}
+        mk = InlineKeyboardMarkup([[InlineKeyboardButton(f"✅ Yuborish ({len(targets)})", callback_data="bc:go"),
+                                    InlineKeyboardButton("❌ Bekor qilish", callback_data="bc:no")]])
+        what = "👆 yuqoridagi xabar (reply qilingan)" if src else f"«{_esc(text[:300])}»"
+        await self._reply_here(update, context, f"📢 <b>Ommaviy xabar</b>\n{what}\n\n👥 Qabul qiluvchilar: <b>{len(targets)}</b> ta mijoz\n"
+                                                  "Tasdiqlaysizmi? (10 daqiqa ichida)", safe_html=True, reply_markup=mk)
+
+    async def _broadcast_callback(self, update: Update, context) -> None:
+        q = update.callback_query
+        uid = q.from_user.id
+        if not (self._is_manager_chat(update) and await self._manager_ok(uid)):
+            self.store.log("security", "broadcast_denied", f"user:{uid}")
+            return await q.answer("⛔", show_alert=True)
+        job = self._bcast.pop(uid, None)
+        await self._fire(q.edit_message_reply_markup(None))
+        if q.data == "bc:no" or not job or time.time() - job["ts"] > 600:
+            return await q.answer("❌ Bekor qilindi" if q.data == "bc:no" else "⏱ Muddati o'tdi — /xabar ni qayta yuboring", show_alert=q.data != "bc:no")
+        await q.answer("📤 Yuborilmoqda…")
+        targets = [t for t in self.store.broadcast_targets() if int(t) != uid and int(t) not in self.s.manager_user_ids]
+        ok = fail = 0
+        for t in targets:
+            try:
+                if job["mid"]:
+                    await self.bot.copy_message(chat_id=int(t), from_chat_id=job["chat"], message_id=job["mid"])
+                else:
+                    await self.bot.send_message(int(t), job["text"])
+                ok += 1
+            except TelegramError:
+                fail += 1                                          # botni bloklagan / akkauntini o'chirgan
+            await asyncio.sleep(0.05)                              # Telegram cheklovi: sekundiga ~20 ta
+        self.store.log(f"manager:{uid}", "broadcast", "", {"sent": ok, "failed": fail})
+        await self._send(context.bot, job["chat"], f"📢 Ommaviy xabar yakunlandi: ✅ {ok} ta yetkazildi" + (f" · ❌ {fail} ta yetmadi (botni bloklagan)" if fail else ""),
+                         plain=True)
+
     def _cmd_arg(self, update: Update) -> str:
         parts = (getattr(update.message, "text", None) or "").split(maxsplit=1)
         return parts[1].strip() if len(parts) > 1 else ""
@@ -1983,7 +2036,9 @@ class CoraBot:
         if data.startswith(("an:", "ns:")):
             return await self._manager_panel_callback(update, context)
         if data.startswith("qa:"):
-            return await self._qa_callback(update, context)               # bilim bazasi tugmalari: shaxsiy chatda ham, guruhda ham
+            return await self._qa_callback(update, context)
+        if data in ("bc:go", "bc:no"):
+            return await self._broadcast_callback(update, context)               # bilim bazasi tugmalari: shaxsiy chatda ham, guruhda ham
         # tugma "soati"ni darhol o'chiramiz va xatosini yutamiz: eski/muddati o'tgan tugma ("query is too old") endi qayta ishlashni TO'XTATMAYDI
         await self._fire(q.answer())
         if update.effective_chat.type != "private":
