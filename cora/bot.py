@@ -55,7 +55,7 @@ CHANNEL = "telegram"
 MAX_FILE = 8 * 1024 * 1024
 MAX_PHOTO = 5 * 1024 * 1024
 DOC_EXT = (".xlsx", ".xlsm", ".csv", ".txt")
-MG_ACTIONS = {"claim", "join", "ask", "rej", "rr", "kp", "kps", "done", "pend", "back", "show", "cont"}
+MG_ACTIONS = {"claim", "join", "ask", "rej", "rr", "kp", "kps", "done", "pend", "back", "show", "cont", "later"}
 REJECT_REASONS = {"price", "unfit", "spam", "other"}
 AN_PERIODS = ("today", "7", "30", "all", "pending")
 NOTIFY_MODES = ("all", "a", "q")                  # 🔔 hammasi ovozli · 🟢 faqat A-lid/operator ovozli · 🌙 hammasi ovozsiz
@@ -90,6 +90,12 @@ RESUME_NOTE_ASIDE = ("The client asked a side question about BITO and the system
                      "question if it is still unanswered, otherwise ask ONE short question about the most valuable missing slot.")
 QA_MAX_TEXT = 600            # bundan uzun xabar — savol-javob emas (audit/LLM oqimi)
 QA_AUTO_GAP = 45             # guruhda bot mention'siz javob berganda: shu soniyada ko'pi bilan bitta
+TICKET_FOLLOWUP = 30 * 60   # «🆘 Muammo» olingan, lekin «Tugatildi» bosilmagan: shuncha vaqtda bir guruhdan so'raladi
+TICKET_ASK = {"uz": "⏰ <b>{name}</b>, mijoz muammosi hal bo'ldimi? (conv#{id})", "ru": "⏰ <b>{name}</b>, проблема клиента решена? (conv#{id})",
+              "en": "⏰ <b>{name}</b>, is the client's problem solved? (conv#{id})"}
+TICKET_NOBODY = {"uz": "hech kim olmadi", "ru": "никто не взял", "en": "nobody took it"}
+TICKET_BTN = {"uz": ("✅ Tugatildi", "⏳ Hali yo'q"), "ru": ("✅ Решено", "⏳ Ещё нет"), "en": ("✅ Resolved", "⏳ Not yet")}
+TICKET_LATER = {"uz": "⏳ 30 daqiqadan keyin yana so'rayman", "ru": "⏳ Спрошу снова через 30 минут", "en": "⏳ I'll ask again in 30 minutes"}
 QA_SAME_GAP = 600            # bir guruhda bir xil javob mention'siz takrorlanmasin (10 daqiqa)
 NOTIFY_LABELS: Dict[str, Dict[str, str]] = {
     "uz": {"title": "🔔 Bildirishnomalar", "now": "Hozir", "all": "🔔 Har bir lid ovoz bilan", "a": "🟢 Faqat A-lid va operator so'rovi ovoz bilan",
@@ -194,6 +200,7 @@ class CoraBot:
         app.add_handler(CommandHandler("pending", self.cmd_pending))
         app.add_handler(CommandHandler("settings", self.cmd_settings))
         app.add_handler(CommandHandler("status", self.cmd_status))
+        app.add_handler(CommandHandler(["muammo", "problem"], self.cmd_problem))     # «🆘 Muammo»: mijoz muammosini yozadi → guruh + menejer
         app.add_handler(CommandHandler("ask", self.cmd_ask))                           # BITO bo'yicha savol (hamma joyda, hamma uchun)
         app.add_handler(CommandHandler("gaps", self.cmd_gaps))                         # menejer: javobsiz savollar
         app.add_handler(CommandHandler("teach", self.cmd_teach))                       # menejer: javob o'rgatish
@@ -215,6 +222,7 @@ class CoraBot:
             jq.run_repeating(self.job_reminders, interval=600, first=120)
             jq.run_repeating(self.job_crm, interval=60, first=20)
             jq.run_repeating(self.job_handoff_timeout, interval=120, first=90)
+            jq.run_repeating(self.job_ticket_followup, interval=300, first=150)
             jq.run_daily(self.job_digest, time=dt.time(19, 0, tzinfo=self.tz))
             jq.run_daily(self.job_maintenance, time=dt.time(3, 0, tzinfo=self.tz))
         return app
@@ -766,7 +774,8 @@ class CoraBot:
     # ------------------------------------------------------------- lid kartasi: har mijoz = BITTA xabar (joyida yangilanadi)
     def _card_markup(self, cv: Dict[str, Any], reasons: bool = False) -> InlineKeyboardMarkup:
         kb = report.manager_keyboard(cv["id"], self.s.report_lang, kp=cv.get("tier") == "A", status=cv.get("lead_status") or "pending",
-                                     claimed=bool(cv.get("claimed_ts")), reasons=reasons, operator=self._has_operator_request(cv))
+                                     claimed=bool(cv.get("claimed_ts")), reasons=reasons, operator=self._has_operator_request(cv),
+                                     problem=bool((cv.get("slots") or {}).get("problem")))
         return InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in kb])
 
     def _card_text(self, cv: Dict[str, Any], ct: Dict[str, Any]) -> str:
@@ -1121,6 +1130,45 @@ class CoraBot:
         if getattr(m, "sender_chat", None) is not None or getattr(m, "is_automatic_forward", False):
             return                                                  # kanal / anonim admin nomidan — shaxs emas
         await self._group_kb(update, context, addressed=self._addressed(m), staff=False)
+
+    # ------------------------------------------------------------- «🆘 Muammo» (mijoz muammosi → guruh + menejer → xodim → baho + izoh)
+    @staticmethod
+    def _first_name(u) -> str:
+        n = clean_field(getattr(u, "first_name", None) or getattr(u, "full_name", None) or "", 40)
+        return n.split(" ")[0] if n else "—"
+
+    @staticmethod
+    def _awaiting_problem(cv: Dict[str, Any]) -> bool:
+        ts = (cv.get("slots") or {}).get("_await_problem")
+        return bool(ts) and time.time() - float(ts) < 86400
+
+    @guarded
+    async def cmd_problem(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if update.effective_chat.type != "private" or self._group_manager_chat(update):
+            return
+        ct, cv = self._ctx(update)
+        await self._problem_start(update, context, ct, cv)
+
+    async def _problem_start(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any]) -> None:
+        if self.human_hold(cv):                                     # xodim hozir shu mijoz bilan — yozganlari unga boradi
+            return await self._send(context.bot, update.effective_chat.id, tr("human_hold", ct.get("lang")))
+        if cv.get("reported_ts") or cv.get("human_mode") or cv.get("status") in ("ready", "reported", "rejected"):
+            cv = self.store.new_conv(ct["id"])                       # har bir muammo — alohida karta
+        self.store.merge_slots(cv["id"], {"_await_problem": time.time()})
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        await self._send(context.bot, update.effective_chat.id, tr("problem_ask", lang))
+
+    async def _take_problem(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str) -> None:
+        problem = clean_text(text, 1500)
+        if len(problem) < 2:
+            return
+        slots = dict(cv.get("slots") or {})
+        slots.pop("_await_problem", None)
+        slots.update(problem=problem, ticket_ts=time.time())
+        self.store.update_conv(cv["id"], slots=slots, last_user_ts=time.time())
+        self.store.add_message(cv["id"], "user", f"[muammo] {problem}")
+        self.store.log("client", "problem_reported", str(cv["id"]))
+        await self._operator_request(update, context, ct, self.store.conv(cv["id"]), reason="problem")     # telefon majburiy → karta guruhga va menejerga
 
     async def _try_qa(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str, forced: bool = False) -> bool:
         """Shaxsiy chat: mijoz BITO haqida SAVOL bersa — bilim bazasidan tasdiqlangan javob, keyin audit to'xtamasdan davom etadi.
@@ -1489,7 +1537,8 @@ class CoraBot:
         rows = [[InlineKeyboardButton(tr("btn_start", "tj"), callback_data="go:tj"),         # 🚀 Шурӯъ (тоҷикӣ) | 🚀 Начнём (русский)
                  InlineKeyboardButton(tr("btn_start", "ru"), callback_data="go:ru")],
                 [InlineKeyboardButton(lbl, callback_data=f"lang:{code}") for code, lbl in LANG_BUTTONS[2:]],       # O'zbekcha | English
-                [InlineKeyboardButton(tr("btn_operator", "ru"), callback_data="op")]]
+                [InlineKeyboardButton(tr("btn_operator", "ru"), callback_data="op"),
+                 InlineKeyboardButton("🆘 Мушкилот · Проблема", callback_data="pr")]]
         await self._send(context.bot, update.effective_chat.id, text, reply_markup=InlineKeyboardMarkup(rows))
 
     @guarded
@@ -1773,6 +1822,8 @@ class CoraBot:
         pend = self._pending_reason(ct)
         if pend and not (filters.wants_operator(text) and len(text.split()) <= 2):    # past baho bergan mijozning keyingi xabari = sabab ("Operator kech javob berdi" ham sabab; yalang'och "operator" — yangi so'rov)
             return await self._take_service_reason(context, update.effective_chat.id, ct, pend, text)
+        if self._awaiting_problem(cv):                              # «🆘 Muammo» bosilgan: shu xabar — muammo matni
+            return await self._take_problem(update, context, ct, cv, text)
         action = self.triage(cv, ct, text)
         if action == "silent":
             return
@@ -1934,6 +1985,9 @@ class CoraBot:
         if data == "op":
             await self._fire(q.edit_message_reply_markup(None))
             return await self._operator_request(update, context, ct, cv)
+        if data == "pr":
+            await self._fire(q.edit_message_reply_markup(None))
+            return await self._problem_start(update, context, ct, cv)
         if data.startswith("lang:"):
             code = data.split(":", 1)[1]
             if code not in LANGS:                       # callback ma'lumoti ishonchsiz: faqat oq ro'yxat
@@ -1942,7 +1996,8 @@ class CoraBot:
             text = tr("greet", code)
             self.store.add_message(cv["id"], "assistant", text)
             rows = [[InlineKeyboardButton(tr("btn_start", code), callback_data="go"),
-                     InlineKeyboardButton(tr("btn_operator", code), callback_data="op")]]
+                     InlineKeyboardButton(tr("btn_operator", code), callback_data="op")],
+                    [InlineKeyboardButton(tr("btn_problem", code), callback_data="pr")]]
             await q.edit_message_text(to_telegram_html(text), parse_mode=ParseMode.HTML, reply_markup=InlineKeyboardMarkup(rows))
             return
         if data.startswith("sr:"):
@@ -2010,7 +2065,10 @@ class CoraBot:
         if ct["channel"] != "telegram" or self.store.is_blocked(ct["id"]):
             return
         lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
-        text = tr("svc_ask", lang)
+        svc = self.store.service(sid) or {}
+        ticket = bool(((self.store.conv(conv_id) or {}).get("slots") or {}).get("problem"))
+        name = (clean_field(svc.get("staff_name") or "", 40).split(" ") or [""])[0]
+        text = tr("problem_rate", lang, name=name) if ticket and name else tr("svc_ask", lang)
         rows = [[InlineKeyboardButton(f"{n}⭐", callback_data=f"sr:{sid}:{n}") for n in range(1, 6)]]
         try:
             await self._send(self.bot, int(ct["ext_id"]), text, reply_markup=InlineKeyboardMarkup(rows))
@@ -2033,10 +2091,13 @@ class CoraBot:
         self.store.rate_service(svc["id"], n)
         self.store.update_conv(conv_id, svc_rating=n)
         low = n <= 2
-        if low:                                                        # 1–2 yulduz: keyingi xabari sabab sifatida olinadi (24 soat)
+        ticket = bool(((self.store.conv(conv_id) or {}).get("slots") or {}).get("problem"))
+        if low or ticket:                                              # 1–2 yulduz (yoki muammo): keyingi xabari sabab/izoh sifatida olinadi (24 soat)
             self.store.merge_slots(conv_id, {"_await_svc_reason": {"sid": svc["id"], "ts": time.time()}})
+        name = (clean_field(svc.get("staff_name") or "", 40).split(" ") or [""])[0]
+        msg = tr("svc_reason_ask", lang) if low else tr("problem_comment_ask", lang, name=name or "—") if ticket else tr("svc_thanks", lang)
         try:
-            await q.edit_message_text(tr("svc_reason_ask" if low else "svc_thanks", lang))
+            await q.edit_message_text(msg)
         except BadRequest:
             pass
         self.store.log("client", "service_rated", str(conv_id), {"rating": n})
@@ -2142,6 +2203,8 @@ class CoraBot:
             if cv.get("manager_id") and cv["manager_id"] != uid:
                 return await q.answer(f"Allaqachon olingan: {cv.get('manager_name')}", show_alert=True)
             self.store.update_conv(conv_id, **take)
+            if not cv.get("manager_id") and self._has_operator_request(cv):          # operator/muammo: mijozga kim bog'lanayotgani aytiladi
+                await self.send_to_client(ct, tr("staff_contacting", ct.get("lang"), name=self._first_name(q.from_user)))
             self._touch_staff(conv_id)
             self.crm.emit("lead.claimed", self.store.conv(conv_id), ct, self.s.public_base_url)
             await q.answer("✅")
@@ -2165,6 +2228,8 @@ class CoraBot:
             self.crm.emit("lead.contacted", self.store.conv(conv_id), ct, self.s.public_base_url)
             await q.answer("📞 Bog'lanildi — mijozdan baho so'raladi" if first else "📞")
             await self.refresh_card(conv_id)
+            if mmsg not in (cv.get("report_msg_id"), self.store.support_card(conv_id, mchat)):
+                await self._fire(q.edit_message_reply_markup(None))            # «hal bo'ldimi?» eslatmasidagi tugmalar olib tashlanadi
             if sid:
                 await self._ask_service_rating(ct, sid, conv_id)
         elif action == "pend":
@@ -2179,8 +2244,12 @@ class CoraBot:
                                    human_mode=1, status="handed_off", last_bot_ts=now)
             self._touch_staff(conv_id)
             await q.answer("💬 Bot to'xtadi — mijozga yozish uchun shu kartaga reply qiling")
-            await self.send_to_client(ct, tr("human_joined", ct.get("lang")))
+            await self.send_to_client(ct, tr("staff_contacting", ct.get("lang"), name=self._first_name(q.from_user)))
             await self.refresh_card(conv_id)
+        elif action == "later":                               # «⏳ Hali yo'q» — 30 daqiqadan keyin yana so'raladi
+            self.store.kv_set(f"tfu:{conv_id}", str(now))
+            await q.answer(TICKET_LATER.get(lang_m, TICKET_LATER["uz"]))
+            await self._fire(q.edit_message_reply_markup(None))
         elif action == "ask":
             await q.answer("✍️")
             self.store.update_conv(conv_id, human_mode=0, status="active")
@@ -2297,7 +2366,7 @@ class CoraBot:
                          claimed_ts=cv.get("claimed_ts") or now)
         if joined:      # bot odam bilan bir vaqtda gapirmasin
             self.store.update_conv(cv["id"], human_mode=1, status="handed_off", last_bot_ts=now, **claim)
-            await self.send_to_client(ct, tr("human_joined", ct.get("lang")))
+            await self.send_to_client(ct, tr("staff_contacting", ct.get("lang"), name=self._first_name(m.from_user)))
         elif claim:
             self.store.update_conv(cv["id"], **claim)
         ok = await self.send_to_client(ct, text, plain=True) if m.text else await self._copy_to_client(ct, m)      # formatsiz: qo'sh escape ham, HTML in'ektsiya ham yo'q
@@ -2335,6 +2404,8 @@ class CoraBot:
                 ct = self.store.contact_by_conv(cv["id"])
                 if not ct or self.store.is_blocked(ct["id"]) or cv.get("route") == "other":
                     continue
+                if (cv.get("slots") or {}).get("problem"):
+                    continue                                          # muammo: audit savollari bilan aralashtirilmaydi — guruhga eslatma ketadi (job_ticket_followup)
                 reason = (cv.get("slots") or {}).get("_handoff_reason")
                 async with self.locks[self._lock_key(ct)]:
                     reply = await self.resume_reply(cv["id"], reason, note_key="handoff_timeout")
@@ -2342,6 +2413,30 @@ class CoraBot:
                 await self.refresh_card(cv["id"])
             except Exception:  # noqa: BLE001
                 log.exception("handoff timeout job failed for %s", cv["id"])
+
+    async def job_ticket_followup(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """«🆘 Muammo»: «Tugatildi» bosilmaguncha har 30 daqiqada guruhdan (yoki menejerdan) so'raladi: hal bo'ldimi?"""
+        now, lang = time.time(), self.s.report_lang
+        for cv in self.store.pending_leads(limit=200):
+            s = cv.get("slots") or {}
+            if not s.get("problem"):
+                continue
+            last = float(self.store.kv_get(f"tfu:{cv['id']}", "0") or 0)
+            if now - max(float(cv.get("claimed_ts") or s.get("ticket_ts") or now), last) < TICKET_FOLLOWUP:
+                continue
+            self.store.kv_set(f"tfu:{cv['id']}", str(now))
+            who = _esc(cv.get("manager_name") or TICKET_NOBODY.get(lang, TICKET_NOBODY["uz"]))
+            text = TICKET_ASK.get(lang, TICKET_ASK["uz"]).format(name=who, id=cv["id"])
+            b = TICKET_BTN.get(lang, TICKET_BTN["uz"])
+            mk = InlineKeyboardMarkup([[InlineKeyboardButton(b[0], callback_data=f"mg:cont:{cv['id']}"),
+                                        InlineKeyboardButton(b[1], callback_data=f"mg:later:{cv['id']}")]])
+            try:
+                if self.s.support_chat_id:
+                    await self._support_send(text, kind="operator", reply_to=self.store.support_card(cv["id"], self.s.support_chat_id), reply_markup=mk)
+                elif self.s.manager_chat_id:
+                    await self._send_threaded(self.s.manager_chat_id, text, cv.get("report_msg_id"), reply_markup=mk)
+            except TelegramError as e:
+                log.warning("muammo eslatmasi yuborilmadi: %s", type(e).__name__)
 
     async def job_silence(self, context: ContextTypes.DEFAULT_TYPE) -> None:
         """30 daqiqa jimlikdan keyin avtomatik hisobot (TZ 6) + menejersiz qolgan hisobotlarni yetkazish."""

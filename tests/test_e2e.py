@@ -160,7 +160,7 @@ def test_real_ptb_full_customer_journey(tmp_path):
         await feed(app, msg(1, "/start"))
         first = fr.sent()[-1]
         rows = kb_of(first)["inline_keyboard"]
-        assert [b["callback_data"] for r in rows for b in r] == ["go:tj", "go:ru", "lang:uz", "lang:en", "op"]   # 🚀 Шурӯъ | 🚀 Начнём, O'zbekcha | English, Оператор
+        assert [b["callback_data"] for r in rows for b in r] == ["go:tj", "go:ru", "lang:uz", "lang:en", "op", "pr"]   # 🚀 Шурӯъ | 🚀 Начнём, O'zbekcha | English, Оператор
         assert first["text"] in ("Салом A\n\nПривет A", "Салом B\n\nПривет B")                                  # boshlanish: tojik + rus
 
         await feed(app, cbq(2, "go", msg_id=1001))

@@ -142,6 +142,10 @@ def _status_line(cv: Dict[str, Any], lb: Dict[str, Any]) -> str:
     return " · ".join(bits)
 
 
+PROBLEM_LBL = {"uz": "MUAMMO", "ru": "ПРОБЛЕМА", "en": "PROBLEM"}
+PROBLEM_DONE = {"uz": "✅ Tugatildi (hal qilindi)", "ru": "✅ Решено", "en": "✅ Resolved"}
+
+
 def build_report(cv: Dict[str, Any], ct: Dict[str, Any], lang: str = "uz", handoff_reason: Optional[str] = None,
                  channel: str = "telegram") -> str:
     lb = L.get(lang, L["uz"])
@@ -151,7 +155,9 @@ def build_report(cv: Dict[str, Any], ct: Dict[str, Any], lang: str = "uz", hando
     lines.append(_status_line(cv, lb))
     if tier == "A" and cv.get("lead_status", "pending") == "pending":
         lines.append(f"🔔 <b>{lb['call15']}</b>")
-    if handoff_reason:
+    if s.get("problem"):                                                    # «🆘 Muammo» — mijozning o'z so'zlari bilan, kartaning tepasida
+        lines.append(f"🆘 <b>{PROBLEM_LBL.get(lang, PROBLEM_LBL['uz'])}:</b> {_e(str(s['problem'])[:900])}")
+    elif handoff_reason:
         lines.append(f"{lb['handoff']} · {lb['reason']}: {_e(handoff_reason)}")
     lines.append(f"{TIER_ICON.get(tier, '⚪')} <b>{tier}-{lb['lead']}</b> · {score if score is not None else '—'}/100 · "
                  f"{CHANNEL.get(channel, channel)} · {lb['lang']}: {_e(ct.get('lang') or '?')}")
@@ -230,7 +236,7 @@ def build_report(cv: Dict[str, Any], ct: Dict[str, Any], lang: str = "uz", hando
 
 
 def manager_keyboard(conv_id: int, lang: str = "uz", kp: bool = False, status: str = "pending", claimed: bool = False,
-                     reasons: bool = False, operator: bool = False) -> List[List[Dict[str, str]]]:
+                     reasons: bool = False, operator: bool = False, problem: bool = False) -> List[List[Dict[str, str]]]:
     """Karta tugmalari holatga qarab: Kutilmoqda → [Olaman][Bajarildi]…; Bajarildi/Rad → [Kutilmoqdaga qaytarish]."""
     lb = L.get(lang, L["uz"])
     if reasons:                                           # "Rad etish" bosilganda: sabab tugmalari (shu kartaning o'zida)
@@ -238,7 +244,7 @@ def manager_keyboard(conv_id: int, lang: str = "uz", kp: bool = False, status: s
             + [[{"t": lb["back"], "d": f"mg:back:{conv_id}"}]]
     if status in ("done", "rejected"):
         return [[{"t": lb["btn_pend"], "d": f"mg:pend:{conv_id}"}]]
-    fin = {"t": lb["btn_cont"], "d": f"mg:cont:{conv_id}"} if operator else {"t": lb["btn_done"], "d": f"mg:done:{conv_id}"}   # operator so'rovi: «Bog'lanildi» (mijozdan baho so'raladi)
+    fin = {"t": PROBLEM_DONE.get(lang, PROBLEM_DONE["uz"]) if problem else lb["btn_cont"], "d": f"mg:cont:{conv_id}"} if operator else {"t": lb["btn_done"], "d": f"mg:done:{conv_id}"}   # operator so'rovi: «Bog'lanildi» (mijozdan baho so'raladi)
     first = [fin] if claimed else [{"t": lb["claim"], "d": f"mg:claim:{conv_id}"}, fin]
     rows = [first, [{"t": lb["join"], "d": f"mg:join:{conv_id}"}, {"t": lb["rewrite"], "d": f"mg:ask:{conv_id}"}]]
     last = [{"t": lb["reject"], "d": f"mg:rej:{conv_id}"}]

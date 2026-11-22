@@ -79,10 +79,10 @@ T: Dict[str, Dict[str, str]] = {
         "en": "I couldn't read that file 😔 Please send Excel (.xlsx) or CSV.",
     },
     "help": {
-        "tj": "ℹ️ Фармонҳо: /tj /ru /uz /en — забон, /ask — савол дар бораи BITO, /operator — оператор, /delete — нест кардани маълумот.\n❓ Саволро бевосита нависед ҳам мешавад: «нарх чанд аст?», «бе интернет кор мекунад?»",
-        "ru": "ℹ️ Команды: /tj /ru /uz /en — язык, /ask — вопрос о BITO, /operator — оператор, /delete — удалить данные.\n❓ Можно просто написать вопрос: «сколько стоит?», «работает без интернета?»",
-        "uz": "ℹ️ Buyruqlar: /tj /ru /uz /en — til, /ask — BITO haqida savol, /operator — operator, /delete — ma'lumotni o'chirish.\n❓ Savolni to'g'ridan-to'g'ri yozsangiz ham bo'ladi: «narxi qancha?», «oflayn ishlaydimi?»",
-        "en": "ℹ️ Commands: /tj /ru /uz /en — language, /ask — question about BITO, /operator — human, /delete — erase my data.\n❓ You can also just type a question: “how much does it cost?”, “does it work offline?”",
+        "tj": "ℹ️ Фармонҳо: /tj /ru /uz /en — забон, /ask — савол дар бораи BITO, /muammo — мушкилот, /operator — оператор, /delete — нест кардани маълумот.\n❓ Саволро бевосита нависед ҳам мешавад: «нарх чанд аст?», «бе интернет кор мекунад?»",
+        "ru": "ℹ️ Команды: /tj /ru /uz /en — язык, /ask — вопрос о BITO, /muammo — проблема, /operator — оператор, /delete — удалить данные.\n❓ Можно просто написать вопрос: «сколько стоит?», «работает без интернета?»",
+        "uz": "ℹ️ Buyruqlar: /tj /ru /uz /en — til, /ask — BITO haqida savol, /muammo — muammo yuborish, /operator — operator, /delete — ma'lumotni o'chirish.\n❓ Savolni to'g'ridan-to'g'ri yozsangiz ham bo'ladi: «narxi qancha?», «oflayn ishlaydimi?»",
+        "en": "ℹ️ Commands: /tj /ru /uz /en — language, /ask — question about BITO, /muammo — report a problem, /operator — human, /delete — erase my data.\n❓ You can also just type a question: “how much does it cost?”, “does it work offline?”",
     },
     "polite": {
         "tj": "Лутфан, бо эҳтиром муошират кунем 🙏", "ru": "Давайте общаться уважительно 🙏",
@@ -189,6 +189,32 @@ T: Dict[str, Dict[str, str]] = {
         "ru": "✅ Ваш запрос уже передан специалисту — он скоро свяжется с вами 🤝",
         "uz": "✅ So'rovingiz allaqachon mutaxassisga yuborilgan — tez orada siz bilan bog'lanadi 🤝",
         "en": "✅ Your request has already been passed to a specialist — they will contact you shortly 🤝",
+    },
+    # «🆘 Muammo»: mijoz muammo yozadi → xodim ulanadi → hal qilingach baho + izoh
+    "btn_problem": {"tj": "🆘 Мушкилот", "ru": "🆘 Проблема", "uz": "🆘 Muammo", "en": "🆘 Problem"},
+    "problem_ask": {
+        "tj": "📝 Мушкилотатонро муфассал нависед: чӣ шуд ва дар кадом қисм (хазина, анбор, ҳисобот...)? Паёми шумо фавран ба мутахассисон мерасад 👇",
+        "ru": "📝 Опишите проблему подробно: что случилось и в каком разделе (касса, склад, отчёты...)? Сообщение сразу уйдёт специалистам 👇",
+        "uz": "📝 Muammoingizni batafsil yozing: nima bo'ldi va qaysi bo'limda (kassa, ombor, hisobot...)? Xabaringiz darhol mutaxassislarga boradi 👇",
+        "en": "📝 Describe the problem in detail: what happened and where (POS, warehouse, reports...)? It goes straight to our specialists 👇",
+    },
+    "staff_contacting": {
+        "tj": "👨‍💼 Бо шумо корманди мо <b>{name}</b> тамос мегирад — саволҳоро ҳамин ҷо нависед.",
+        "ru": "👨‍💼 С вами связывается наш сотрудник <b>{name}</b> — пишите вопросы сюда.",
+        "uz": "👨‍💼 Siz bilan xodimimiz <b>{name}</b> bog'lanmoqda — savollaringizni shu yerga yozing.",
+        "en": "👨‍💼 Our team member <b>{name}</b> is contacting you — write your questions here.",
+    },
+    "problem_rate": {
+        "tj": "✅ Мушкилоти шумо ҳалшуда қайд шуд. <b>{name}</b> ба шумо чӣ гуна кӯмак кард? Баҳо диҳед ⭐",
+        "ru": "✅ Ваша проблема отмечена как решённая. Как <b>{name}</b> вам помог(ла)? Оцените ⭐",
+        "uz": "✅ Muammoingiz hal qilindi deb belgilandi. <b>{name}</b> sizga qanday yordam berdi? Baholang ⭐",
+        "en": "✅ Your problem was marked as solved. How well did <b>{name}</b> help you? Please rate ⭐",
+    },
+    "problem_comment_ask": {
+        "tj": "🙏 Ташаккур! Дар бораи кори {name} шарҳи кӯтоҳ нависед — ин ба мо барои беҳтар шудан кӯмак мекунад.",
+        "ru": "🙏 Спасибо! Напишите короткий комментарий о работе {name} — это помогает нам становиться лучше.",
+        "uz": "🙏 Rahmat! {name} ishi haqida qisqa izoh qoldiring — bu bizga yaxshilanishga yordam beradi.",
+        "en": "🙏 Thank you! Leave a short comment about {name}'s work — it helps us improve.",
     },
     "stale_button": {
         "tj": "Тугма кӯҳна шуд — саволи ҷориро дубора мефиристам 👇",

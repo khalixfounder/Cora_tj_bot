@@ -433,7 +433,7 @@ def test_start_screen_is_tajik_plus_russian_even_for_english_telegram(tmp_path):
     chat, text, kw = cora.bot.sent[-1]
     assert "Салом" in text and ("Привет" in text or "Здравствуйте" in text) and "Hi!" not in text and "Salom" not in text
     cbs = [(b.text, b.callback_data) for row in kw["reply_markup"].inline_keyboard for b in row]
-    assert [d for _, d in cbs] == ["go:tj", "go:ru", "lang:uz", "lang:en", "op"] and "Шурӯъ" in cbs[0][0] and "Начнём" in cbs[1][0]
+    assert [d for _, d in cbs] == ["go:tj", "go:ru", "lang:uz", "lang:en", "op", "pr"] and "Шурӯъ" in cbs[0][0] and "Начнём" in cbs[1][0]
     run(cora.on_callback(tg_user_cb("go:ru"), ctx))                                              # 🚀 Начнём → ruscha savollar
     assert st.get_or_create("telegram", "5")["contact"]["lang"] == "ru" and "Как вас зовут" in cora.bot.sent[-1][1]
     u6 = tg_update(uid=6, text="/start")
