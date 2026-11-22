@@ -239,21 +239,37 @@ def tr(key: str, lang: Optional[str], **kw) -> str:
 # --------------------------------------------------------------------------- #
 # Til va yozuv aniqlash (shablonlar uchun; haqiqiy aniqlashni LLM ham qiladi)
 # --------------------------------------------------------------------------- #
-TJ_ONLY = set("ғӣқӯҳҷҒӢҚӮҲҶ")
-CYR = re.compile(r"[а-яёА-ЯЁғӣқӯҳҷўЎҚҒҲ]")
+TJ_ONLY = set("ӣӯҷӢӮҶ")                 # faqat tojik kirilida
+UZ_ONLY = set("ўЎ")                      # faqat o'zbek kirilida
+SHARED_TJ_UZ = set("ғқҳҒҚҲ")             # tojik va o'zbek kirilida bor, rus tilida yo'q
+CYR = re.compile(r"[а-яёА-ЯЁғӣқӯҳҷўЎҚҒҲӢӮҶ]")
 LAT = re.compile(r"[a-zA-Z]")
 
-_TJ_CYR_WORDS = {"ман", "шумо", "аст", "нест", "барои", "ва", "дар", "мехоҳам", "мехохам", "мекунам", "тиҷорат",
-                 "дорам", "чӣ", "кор", "ҳоло", "хазина", "анбор", "фурӯш", "хуб", "лутфан", "салом", "бале", "не"}
-_RU_WORDS = {"я", "мы", "что", "как", "это", "есть", "нет", "не", "магазин", "склад", "нужно", "хочу", "привет",
-             "здравствуйте", "сколько", "ваш", "бизнес", "касса", "да", "для", "и", "в"}
-_UZ_CYR_WORDS = {"бор", "йўқ", "керак", "ҳам", "мен", "биз", "нима", "қандай", "салом", "ассалому"}
-_UZ_LAT_WORDS = {"salom", "men", "bizda", "bor", "yo'q", "yoq", "kerak", "nima", "qanday", "ham", "do'kon", "dokon",
-                 "ombor", "assalomu", "rahmat", "xodim", "narx", "qancha", "bilan", "uchun", "menda", "iltimos"}
-_EN_WORDS = {"the", "and", "hello", "hi", "we", "have", "my", "business", "need", "how", "what", "store", "shop",
-             "price", "cost", "want", "please", "our", "you", "is", "are", "can"}
-_TJ_LAT_WORDS = {"mexoham", "mekhoham", "nest", "dorem", "mekunam", "shumo", "chi", "kor", "tijorat", "magoza",
-                 "anbor", "xazina", "khazina", "furush", "lutfan", "mana", "salom", "boz", "hamchun", "ca"}
+_TJ_CYR_WORDS = {"ман", "шумо", "аст", "нест", "барои", "ва", "дар", "мехоҳам", "мехохам", "мекунам", "тиҷорат", "дорам", "чӣ", "кор", "ҳоло",
+                 "хазина", "анбор", "фурӯш", "хуб", "лутфан", "салом", "бале", "не", "чанд", "нарх", "барнома", "кадом", "чаро", "кай", "куҷо",
+                 "мекунад", "намекунад", "ҳаст", "дорад", "мешавад", "аз", "ба", "бо", "мо", "лозим", "метавонам", "чист", "кист", "бояд", "чи",
+                 "ташаккур", "мағоза", "мушкилот", "мувофиқ", "кумак", "кӯмак", "дар бораи", "маълумот", "интернет", "бақия", "қарз"}
+_RU_WORDS = {"я", "мы", "что", "как", "это", "есть", "нет", "не", "магазин", "склад", "нужно", "хочу", "привет", "здравствуйте", "сколько",
+             "ваш", "бизнес", "касса", "да", "для", "и", "в", "стоит", "цена", "можно", "работает", "почему", "какой", "какая", "какие", "где",
+             "когда", "нужен", "нужна", "скажите", "подскажите", "расскажите", "у", "вас", "нас", "мне", "меня", "спасибо", "пожалуйста",
+             "программа", "система", "без", "интернета", "с", "на", "по", "или", "проблема", "товар", "остатки", "клиенты", "продажи"}
+_UZ_CYR_WORDS = {"бор", "йўқ", "керак", "ҳам", "мен", "биз", "нима", "қандай", "салом", "ассалому", "қанча", "нега", "мумкин", "борми",
+                 "ишлайди", "ишлайдими", "қилади", "қилиш", "учун", "ҳақида", "маълумот", "бу", "дастур", "дўкон", "омбор", "савдо", "тизим",
+                 "нархи", "сотув", "мижоз", "мижозлар", "пул", "яхши", "рахмат", "раҳмат"}
+_UZ_LAT_WORDS = {"salom", "men", "bizda", "bor", "yo'q", "yoq", "kerak", "nima", "qanday", "ham", "do'kon", "dokon", "ombor", "assalomu",
+                 "rahmat", "xodim", "narx", "qancha", "bilan", "uchun", "menda", "iltimos", "bormi", "qanaqa", "qaysi", "qachon", "qayerda", "nega",
+                 "nimaga", "kerakmi", "mumkinmi", "mumkin", "ishlaydimi", "ishlaydi", "boladimi", "bo'ladimi", "qilish", "qilaman", "qiladi",
+                 "haqida", "ma'lumot", "malumot", "bu", "va", "emas", "yaxshi", "savdo", "tovar", "dastur", "tizim", "narxi", "sotuv", "xodimlar",
+                 "mijoz", "mijozlar", "pul", "oyiga", "biznes", "biznesim", "qoldiq", "nasiya", "muammo", "yordam", "nimalar", "qilsa"}
+_UZ_SUFFIX = ("lar", "larni", "larga", "lardan", "dagi", "ning", "imiz", "ingiz", "yapti", "moqda", "dimi", "ormi", "akmi", "ekmi", "madi", "mayapti")
+_EN_WORDS = {"the", "and", "hello", "hi", "we", "have", "my", "business", "need", "how", "what", "store", "shop", "price", "cost", "want",
+             "please", "our", "you", "is", "are", "can", "does", "do", "work", "works", "much", "offline", "module", "modules", "warehouse",
+             "which", "why", "where", "when", "there", "this", "that", "with", "without", "for", "it", "about", "tell", "me", "your", "problem"}
+_TJ_LAT_WORDS = {"mexoham", "mekhoham", "nest", "dorem", "mekunam", "shumo", "chi", "kor", "tijorat", "magoza", "anbor", "xazina", "khazina",
+                 "furush", "lutfan", "mana", "salom", "boz", "hamchun", "ca", "chand", "ast", "chist", "mekunad", "namekunad", "hast", "barnoma",
+                 "baroi", "dar", "kadom", "meshavad", "narkh", "kunad", "lozim", "tashakkur"}
+_RU_LAT_WORDS = {"skolko", "stoit", "cena", "tsena", "kak", "chto", "est", "rabotaet", "mozhno", "nuzhno", "nuzhen", "hochu", "khochu",
+                 "privet", "zdravstvuyte", "pozhaluysta", "spasibo", "pochemu", "gde", "kogda", "kakoy", "eto", "sistema", "programma", "u", "vas"}
 
 
 def _words(text: str):
@@ -261,34 +277,38 @@ def _words(text: str):
 
 
 def detect(text: str, fallback: Optional[str] = None) -> Tuple[Optional[str], str]:
-    """(lang, script) — script: 'cyr' | 'lat'. Aniqlab bo'lmasa lang=fallback."""
+    """(lang, script) — script: 'cyr' | 'lat'. Aniqlab bo'lmasa lang=fallback. Javob DOIM savol tilida bo'lishi uchun ishlatiladi."""
     t = text or ""
-    if any(ch in TJ_ONLY for ch in t):
-        return "tj", "cyr"
     cyr, lat = len(CYR.findall(t)), len(LAT.findall(t))
-    ws = set(_words(t))
     if cyr > lat:
-        if "ў" in t.lower():
+        if any(ch in UZ_ONLY for ch in t):
             return "uz", "cyr"
+        if any(ch in TJ_ONLY for ch in t):
+            return "tj", "cyr"
+        ws = set(_words(t))
         tj, ru, uz = len(ws & _TJ_CYR_WORDS), len(ws & _RU_WORDS), len(ws & _UZ_CYR_WORDS)
+        if any(ch in SHARED_TJ_UZ for ch in t):              # ғ қ ҳ — rus tili emas: tojik yoki o'zbek
+            return ("uz" if uz > tj else "tj"), "cyr"
         if uz > max(tj, ru):
             return "uz", "cyr"
         if tj > ru:
             return "tj", "cyr"
         return "ru", "cyr"
     if lat > 0:
-        t2 = t.lower().replace("’", "'").replace("ʻ", "'").replace("ʼ", "'")
+        t2 = t.lower().replace("’", "'").replace("ʻ", "'").replace("ʼ", "'").replace("‘", "'")
         ws = set(_words(t2))
         uz = len(ws & _UZ_LAT_WORDS) + (1 if re.search(r"\b\w*[og]'\w*", t2) else 0)
-        en = len(ws & _EN_WORDS)
-        tj = len(ws & _TJ_LAT_WORDS)
-        best = max(uz, en, tj)
+        uz += min(2, sum(1 for w in ws if len(w) >= 5 and w.endswith(_UZ_SUFFIX)))
+        en, tj, ru = len(ws & _EN_WORDS), len(ws & _TJ_LAT_WORDS), len(ws & _RU_LAT_WORDS)
+        best = max(uz, en, tj, ru)
         if best == 0:
             return fallback, "lat"
-        if en == best and en > uz:
+        if en == best and en > max(uz, tj, ru):
             return "en", "lat"
+        if ru == best and ru > max(uz, tj):
+            return "ru", "lat"                               # lotinda yozilgan rus — javob ruscha (kirillda)
         if tj > uz:
-            return "tj", "lat"  # lotinda yozilgan tojik — javob kirillda (TZ 3.1)
+            return "tj", "lat"                               # lotinda yozilgan tojik — javob kirillda (TZ 3.1)
         return "uz", "lat"
     return fallback, "lat"
 

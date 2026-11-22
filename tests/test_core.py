@@ -20,6 +20,11 @@ from cora.store import Store
     ("Hello, we need a system for my shop", "en", "lat"),
     ("кассаам намесозад, ҷавоб диҳед", "tj", "cyr"),
     ("salom, mana kassa kerak mexoham", "tj", "lat"),
+    # savol qaysi tilda berilsa — o'sha tilda javob: qisqa savollar, kirill o'zbekcha, lotincha rus/tojik
+    ("Pos nima", "uz", "lat"), ("Kassa bormi?", "uz", "lat"), ("Omborda tovarlar kam chiqyapti", "uz", "lat"),
+    ("skolko stoit bito", "ru", "lat"), ("Без интернета работает?", "ru", "cyr"), ("нарх чанд аст?", "tj", "cyr"),
+    ("қанча туради?", "uz", "cyr"), ("бу дастур нима қилади?", "uz", "cyr"), ("ҳисобот чӣ тавр мешавад?", "tj", "cyr"),
+    ("chand pul ast", "tj", "lat"), ("does it work offline?", "en", "lat"),
 ])
 def test_detect(text, lang, script):
     assert detect(text) == (lang, script)
