@@ -93,6 +93,9 @@ QA_AUTO_GAP = 45             # guruhda bot mention'siz javob berganda: shu soniy
 TICKET_FOLLOWUP = 30 * 60   # «🆘 Muammo» olingan, lekin «Tugatildi» bosilmagan: shuncha vaqtda bir guruhdan so'raladi
 TICKET_ASK = {"uz": "⏰ <b>{name}</b>, mijoz muammosi hal bo'ldimi? (conv#{id})", "ru": "⏰ <b>{name}</b>, проблема клиента решена? (conv#{id})",
               "en": "⏰ <b>{name}</b>, is the client's problem solved? (conv#{id})"}
+STAFF_LEFT = {"uz": "↩️ Mijoz /start bosib suhbatdan chiqdi — endi bot javob beradi (conv#{id}).",
+              "ru": "↩️ Клиент нажал /start и вышел из диалога — теперь отвечает бот (conv#{id}).",
+              "en": "↩️ The client pressed /start and left the chat — the bot answers again (conv#{id})."}
 TICKET_NOBODY = {"uz": "hech kim olmadi", "ru": "никто не взял", "en": "nobody took it"}
 TICKET_BTN = {"uz": ("✅ Tugatildi", "⏳ Hali yo'q"), "ru": ("✅ Решено", "⏳ Ещё нет"), "en": ("✅ Resolved", "⏳ Not yet")}
 TICKET_LATER = {"uz": "⏳ 30 daqiqadan keyin yana so'rayman", "ru": "⏳ Спрошу снова через 30 минут", "en": "⏳ I'll ask again in 30 minutes"}
@@ -1137,6 +1140,27 @@ class CoraBot:
         n = clean_field(getattr(u, "first_name", None) or getattr(u, "full_name", None) or "", 40)
         return n.split(" ")[0] if n else "—"
 
+    async def _staff_notice(self, cv: Dict[str, Any]) -> None:
+        """Mijoz /start bilan operator suhbatidan chiqdi — xodimlarga (kartaga reply qilib) aytiladi."""
+        text = STAFF_LEFT.get(self.s.report_lang, STAFF_LEFT["uz"]).format(id=cv["id"])
+        try:
+            if self.s.support_chat_id:
+                await self._support_send(text, kind="operator", reply_to=self.store.support_card(cv["id"], self.s.support_chat_id), silent=True)
+            elif self.s.manager_chat_id:
+                await self._send_threaded(self.s.manager_chat_id, text, cv.get("report_msg_id"))
+        except TelegramError as e:
+            log.warning("xodimga xabar yuborilmadi: %s", type(e).__name__)
+
+    async def _qa_side_answer(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str) -> None:
+        """Operator rejimida ham aniq BITO savoliga bilim bazasidan javob (faqat ishonchli javob; noaniq bo'lsa — xodim javob beradi)."""
+        lang0 = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        lang = self._qa_lang(text, lang0) if len(text) > 6 else lang0
+        ans = self.qa.ask(text, lang)
+        if ans.kind != "answer":
+            return
+        await self._send(context.bot, update.effective_chat.id, ans.text, safe_html=True, reply_markup=self._qa_markup(ans, lang))
+        self.store.add_message(cv["id"], "assistant", qa_mod.plain(ans.text))
+
     @staticmethod
     def _awaiting_problem(cv: Dict[str, Any]) -> bool:
         ts = (cv.get("slots") or {}).get("_await_problem")
@@ -1517,8 +1541,10 @@ class CoraBot:
         if uname in self.s.manager_usernames and self.s.manager_chat_id and update.effective_user.id != self.s.manager_chat_id:
             self.store.log("security", "manager_username_reuse", f"user:{update.effective_user.id}")   # username boshqa odamda — huquq berilmaydi
         ct, cv = self._ctx(update)
-        if self.human_hold(cv):                                       # xodim hozir suhbatda: jim emas — aytamiz, salomlashuv/audit boshlanmaydi
-            return await self._send(context.bot, update.effective_chat.id, tr("human_hold", ct.get("lang")))
+        if cv.get("human_mode"):                                      # /start — operator suhbatidan CHIQISH: bot yana o'zi javob beradi, xodimlarga aytiladi
+            self._release_human(cv["id"])
+            await self._staff_notice(cv)
+            cv = self.store.new_conv(ct["id"])
         closed = cv.get("status") in ("ready", "reported", "rejected") or bool(cv.get("reported_ts") and cv.get("lead_status") in ("done", "rejected"))
         orphan = cv.get("status") == "handed_off" and not cv.get("manager_id")
         stale_human = bool(cv.get("human_mode"))                      # operator rejimi qotib qolgan (xodim faol emas) — /start qayta boshlaydi
@@ -1827,7 +1853,10 @@ class CoraBot:
         if action == "silent":
             return
         if action == "relay":
-            return await self.relay_to_managers(cv, ct, history_prefix + text)
+            await self.relay_to_managers(cv, ct, history_prefix + text)        # xodim ko'radi
+            if qa_mod.strong_question(text):                                   # aniq savolga bot ham bilim bazasidan javob beradi ("Pos nima?")
+                await self._qa_side_answer(update, context, ct, cv, text)
+            return
         if action == "polite":
             self.store.add_message(cv["id"], "user", text)
             return await self._send(context.bot, chat_id, tr("polite", ct.get("lang")))

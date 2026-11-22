@@ -51,21 +51,25 @@ def test_old_greeting_button_after_a_stale_human_session_starts_a_fresh_audit_in
     assert st.conv(cid)["human_mode"] == 0 and st.conv(cid)["status"] == "reported" and len(convs(st)) == 2
 
 
-def test_while_staff_is_active_start_and_go_explain_instead_of_staying_silent(tmp_path):
+def test_while_staff_is_active_go_explains_and_start_lets_the_client_leave(tmp_path):
+    """Skrinshot: «suhbatni tugatib orqaga chiqmoqchiman, /start ishlamayapti» — /start har doim operator suhbatidan chiqaradi."""
     cora, st, ctx, cid = stuck_client(tmp_path, staff_ago=120)                    # xodim 2 daqiqa oldin yozgan
     assert cora.human_hold(st.conv(cid))
-    run(cora.cmd_start(tg_update(uid=5, text="/start"), ctx))
-    assert HOLD in cora.bot.sent[-1][1] and len(convs(st)) == 1                   # salomlashuv yo'q, yangi suhbat yo'q
-    run(cora.on_callback(tg_user_cb("go"), ctx))
+    run(cora.on_callback(tg_user_cb("go"), ctx))                                  # eski tugma — tushuntiradi
     assert HOLD in cora.bot.sent[-1][1] and st.conv(cid)["human_mode"] == 1
     say(cora, ctx, "Salom, kechirasiz")                                           # oddiy yozuv — xodimga ketadi
     assert any(c == -100 and "Salom, kechirasiz" in t for c, t, _ in cora.bot.sent)
+    say(cora, ctx, "Pos nima")                                                    # aniq savol: xodimga ham ketadi, bot ham javob beradi
+    assert any(c == -100 and "Pos nima" in t for c, t, _ in cora.bot.sent) and "POS" in cora.bot.sent[-1][1]
+    run(cora.cmd_start(tg_update(uid=5, text="/start"), ctx))                     # chiqish
+    assert st.conv(cid)["human_mode"] == 0 and len(convs(st)) == 2 and "Салом" in cora.bot.sent[-1][1]
+    assert any(c == -100 and "suhbatdan chiqdi" in t for c, t, _ in cora.bot.sent)
 
 
 def test_a_fresh_operator_request_with_no_staff_yet_is_not_restarted_by_start(tmp_path):
     cora, st, ctx, cid = stuck_client(tmp_path, handoff_ago=120)                  # so'rov 2 daqiqa oldin, hali hech kim ko'rmagan
     run(cora.cmd_start(tg_update(uid=5, text="/start"), ctx))
-    assert HOLD in cora.bot.sent[-1][1] and len(convs(st)) == 1
+    assert len(convs(st)) == 2 and st.conv(cid)["human_mode"] == 0                # /start — chiqish (karta guruhda qoladi, xodimga aytiladi)
 
 
 def test_done_or_rejected_leads_release_the_human_mode(tmp_path):
