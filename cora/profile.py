@@ -9,7 +9,7 @@ from __future__ import annotations
 import logging
 from typing import Dict, List, Optional, Tuple
 
-from telegram import BotCommand, BotCommandScopeChat
+from telegram import BotCommand, BotCommandScopeAllGroupChats, BotCommandScopeChat
 from telegram.error import TelegramError
 
 log = logging.getLogger("cora.profile")
@@ -29,22 +29,31 @@ DESC: Dict[Optional[str], Tuple[str, str]] = {
     "en": (_BI, _SHORT_BI),
 }
 
-_CM_TJ = [("start", "Оғози аудит"), ("operator", "Даъвати оператор"), ("help", "Кӯмак"), ("delete", "Нест кардани маълумотам")]
-_CM_RU = [("start", "Начать аудит"), ("operator", "Позвать оператора"), ("help", "Помощь"), ("delete", "Удалить мои данные")]
-_CM_BI = [("start", "Оғоз · Начать"), ("operator", "Оператор"), ("help", "Кӯмак · Помощь"), ("delete", "Нест кардан · Удалить данные")]
+_CM_TJ = [("start", "Оғози аудит"), ("ask", "Савол дар бораи BITO"), ("operator", "Даъвати оператор"), ("help", "Кӯмак"), ("delete", "Нест кардани маълумотам")]
+_CM_RU = [("start", "Начать аудит"), ("ask", "Вопрос о BITO"), ("operator", "Позвать оператора"), ("help", "Помощь"), ("delete", "Удалить мои данные")]
+_CM_BI = [("start", "Оғоз · Начать"), ("ask", "Савол · Вопрос о BITO"), ("operator", "Оператор"), ("help", "Кӯмак · Помощь"),
+          ("delete", "Нест кардан · Удалить данные")]
 CMDS: Dict[Optional[str], List[Tuple[str, str]]] = {None: _CM_BI, "ru": _CM_RU, "tg": _CM_TJ, "uz": _CM_BI, "en": _CM_BI}
+
+# Har qanday guruhda "/" bosilganda (xodimlar guruhlarida o'z menyusi ustun turadi): savol berish va yordam
+_GR_TJ = [("ask", "Савол дар бораи BITO"), ("help", "Чӣ тавр савол диҳам")]
+_GR_RU = [("ask", "Вопрос о BITO"), ("help", "Как задать вопрос")]
+_GR_BI = [("ask", "Савол · Вопрос о BITO"), ("help", "Кӯмак · Помощь")]
+GROUP_CMDS: Dict[Optional[str], List[Tuple[str, str]]] = {None: _GR_BI, "ru": _GR_RU, "tg": _GR_TJ, "uz": _GR_BI, "en": _GR_BI}
 
 # Menejer chatida (faqat o'sha chat uchun) ko'rinadigan buyruqlar — menejer tili: o'zbekcha
 MANAGER_CMDS: List[Tuple[str, str]] = [
     ("analytics", "📊 Analitika (bugun · 7 kun · 30 kun · hammasi)"), ("pending", "⏳ Kutilayotgan lidlar"),
     ("settings", "🔔 Bildirishnomalar (qaysi lid ovoz bilan kelsin)"), ("status", "🤖 Bot holati"), ("start", "🧪 Botni mijoz sifatida sinash"),
+    ("gaps", "❓ Bot javob topa olmagan savollar (o'rgatish: /teach)"), ("learned", "📚 O'rgatilgan javoblar"),
 ]
 
 
 # Support guruhida (faqat o'sha guruh uchun) ko'rinadigan buyruqlar
 SUPPORT_CMDS: List[Tuple[str, str]] = [
     ("pending", "⏳ Kutilayotgan lidlar"), ("analytics", "📊 Analitika (bugun · 7 kun · 30 kun · hammasi)"), ("status", "🤖 Bot holati"),
-    ("help", "ℹ️ Yordam: nimalar qila olaman"), ("settings", "🔔 Bildirishnomalar (faqat menejer)"), ("topic", "🧵 Mavzular (faqat menejer)"),
+    ("ask", "❓ BITO bo'yicha savol"), ("help", "ℹ️ Yordam: nimalar qila olaman"), ("settings", "🔔 Bildirishnomalar (faqat menejer)"),
+    ("topic", "🧵 Mavzular (faqat menejer)"),
 ]
 
 
@@ -60,6 +69,11 @@ async def setup_bot_profile(bot) -> int:
                 ok += 1
             except TelegramError as e:
                 log.warning("bot profili (%s) yangilanmadi: %s", lang or "default", type(e).__name__)
+        try:                                                   # guruhlar uchun alohida menyu: /ask, /help
+            await bot.set_my_commands([BotCommand(c, d) for c, d in GROUP_CMDS[lang]], scope=BotCommandScopeAllGroupChats(), **kw)
+            ok += 1
+        except TelegramError as e:
+            log.warning("guruh menyusi (%s) yangilanmadi: %s", lang or "default", type(e).__name__)
     return ok
 
 

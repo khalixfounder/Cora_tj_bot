@@ -54,6 +54,11 @@ CREATE TABLE IF NOT EXISTS service(
   rating INTEGER, reason TEXT, rated_ts REAL, report_msgs TEXT DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS support_cards(
   conv_id INTEGER NOT NULL, chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, ts REAL, PRIMARY KEY(conv_id, chat_id));
+CREATE TABLE IF NOT EXISTS kb_gaps(
+  id INTEGER PRIMARY KEY, h TEXT UNIQUE NOT NULL, q_enc TEXT, lang TEXT, src TEXT, n INTEGER DEFAULT 1,
+  first_ts REAL, last_ts REAL, status TEXT DEFAULT 'open');
+CREATE TABLE IF NOT EXISTS kb_learned(
+  id INTEGER PRIMARY KEY, q_enc TEXT, a_enc TEXT, lang TEXT, ts REAL, by_user TEXT, gap_id INTEGER);
 """
 
 MIGRATIONS = {
@@ -438,6 +443,59 @@ class Store:
     def kv_set(self, k: str, v: str) -> None:
         self._q("INSERT INTO kv(k,v) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET v=excluded.v", (k, v))
 
+    # -- bilim bazasi: javobsiz savollar (o'rganish ro'yxati) va menejer o'rgatgan javoblar -----------------------
+    # Savol matni shaxssiz: telefon/token yashirilgan (redact_pii), diskda shifrlangan; kimdan kelgani saqlanmaydi.
+    def gap_add(self, text: str, key: str, lang: str, src: str) -> int:
+        now = time.time()
+        q = redact_pii(text or "")[:300]
+        with self.lock:
+            r = self.db.execute("SELECT id FROM kb_gaps WHERE h=?", (key,)).fetchone()
+            if r:
+                self.db.execute("UPDATE kb_gaps SET n=n+1, last_ts=? WHERE id=?", (now, r["id"]))
+                self.db.commit()
+                return int(r["id"])
+            cur = self.db.execute("INSERT INTO kb_gaps(h,q_enc,lang,src,n,first_ts,last_ts,status) VALUES(?,?,?,?,1,?,?,'open')",
+                                  (key, self.crypto.enc(q) or "", (lang or "")[:4], (src or "")[:12], now, now))
+            self.db.commit()
+            return int(cur.lastrowid)
+
+    def _gap_row(self, r: sqlite3.Row) -> Dict[str, Any]:
+        return {"id": r["id"], "q": self._dec(r["q_enc"]), "lang": r["lang"], "src": r["src"], "n": r["n"],
+                "first_ts": r["first_ts"], "last_ts": r["last_ts"], "status": r["status"]}
+
+    def gaps_open(self, limit: int = 10) -> List[Dict[str, Any]]:
+        return [self._gap_row(r) for r in self._q("SELECT * FROM kb_gaps WHERE status='open' ORDER BY n DESC, last_ts DESC LIMIT ?", (limit,))]
+
+    def gaps_open_count(self) -> int:
+        return int(self._q("SELECT count(*) n FROM kb_gaps WHERE status='open'")[0]["n"])
+
+    def gap(self, gid: int) -> Optional[Dict[str, Any]]:
+        r = self._q("SELECT * FROM kb_gaps WHERE id=?", (gid,))
+        return self._gap_row(r[0]) if r else None
+
+    def gap_set_status(self, gid: int, status: str) -> None:
+        if status not in ("open", "answered", "ignored"):
+            raise ValueError("gap status")
+        self._q("UPDATE kb_gaps SET status=? WHERE id=?", (status, gid))
+
+    def learned_add(self, q: str, a: str, lang: str, by_user: str, gap_id: Optional[int] = None) -> int:
+        with self.lock:
+            cur = self.db.execute("INSERT INTO kb_learned(q_enc,a_enc,lang,ts,by_user,gap_id) VALUES(?,?,?,?,?,?)",
+                                  (self.crypto.enc((q or "")[:300]) or "", self.crypto.enc((a or "")[:1500]) or "", (lang or "")[:4],
+                                   time.time(), str(by_user)[:40], gap_id))
+            self.db.commit()
+            return int(cur.lastrowid)
+
+    def learned_all(self) -> List[Dict[str, Any]]:
+        return [{"id": r["id"], "q": self._dec(r["q_enc"]), "a": self._dec(r["a_enc"]), "lang": r["lang"], "ts": r["ts"]}
+                for r in self._q("SELECT * FROM kb_learned ORDER BY id")]
+
+    def learned_del(self, lid: int) -> bool:
+        with self.lock:
+            cur = self.db.execute("DELETE FROM kb_learned WHERE id=?", (lid,))
+            self.db.commit()
+            return cur.rowcount > 0
+
     # -- outbox (CRM/BITO/webhook yuborish navbati; yo'qolmaydi, shifrlangan) --
     def enqueue(self, event: str, payload: Dict[str, Any], sink: str = "webhook", conv_id: Optional[int] = None) -> int:
         body = self.crypto.enc(json.dumps(payload, ensure_ascii=False, default=str))
@@ -523,6 +581,7 @@ class Store:
             self._erase_conv(cid)
         self._q("DELETE FROM contacts WHERE id NOT IN (SELECT contact_id FROM conv)")
         self._q("DELETE FROM outbox WHERE done=1 AND ts < ?", (time.time() - 7 * 86400,))
+        self._q("DELETE FROM kb_gaps WHERE last_ts < ?", (cutoff,))                 # javobsiz savollar ham muddat o'tgach o'chadi
         if ids:
             self.log("system", "retention_purge", "", {"conversations": len(ids), "days": retention_days})
         return len(ids)

@@ -96,7 +96,10 @@ def test_commands_do_nothing_for_strangers_outside_staff_chats(tmp_path):
     for fn, txt in ((cora.cmd_analytics, "/analytics"), (cora.cmd_pending, "/pending"), (cora.cmd_status, "/status"), (cora.cmd_settings, "/settings")):
         run(fn(gmsg(-5555, 555, txt), ctx))                                                              # begona guruh
     assert cora.bot.sent == []
-    run(cora.cmd_help(gmsg(-5555, 555, "/help"), ctx))                                                   # /help — faqat "ulanmagan" ko'rsatmasi
+    run(cora.cmd_help(gmsg(-5555, 555, "/help"), ctx))                                                   # /help — faqat savol berish yo'li (xodim buyruqlari yo'q)
+    assert "/ask" in last(cora)[1] and "/pending" not in last(cora)[1]
+    cora.s = __import__("dataclasses").replace(cora.s, groups_open=False)                               # qat'iy rejim: "menejer ulasin" ko'rsatmasi
+    run(cora.cmd_help(gmsg(-5556, 555, "/help"), ctx))
     assert "menejer akkauntidan" in last(cora)[1] and "/pending" not in last(cora)[1]
 
 

@@ -297,7 +297,9 @@ def test_hidden_characters_cannot_hide_the_operator_keyword(tmp_path):
 
 
 def test_bot_leaves_unknown_chats_keeps_manager_group_and_gives_strangers_a_grace_period(tmp_path):
+    """Qat'iy rejim (GROUPS_OPEN=0): begona qo'shgan guruhdan 15 daqiqada chiqib ketadi."""
     cora, st, ctx = make(tmp_path, [])
+    cora.s = dataclasses.replace(cora.s, groups_open=False)
     left, jobs = [], []
 
     async def leave(chat_id):
@@ -319,6 +321,32 @@ def test_bot_leaves_unknown_chats_keeps_manager_group_and_gives_strangers_a_grac
     cora.s = dataclasses.replace(cora.s, manager_chat_id=0)                     # sozlash rejimi: guruh ID sini topish uchun qoladi
     run(cora.on_my_chat_member(upd(-888), ctx))
     assert left == [-555, -666]
+
+
+def test_open_mode_bot_stays_in_any_group_as_qa_only_and_still_leaves_channels(tmp_path):
+    """Ochiq rejim (standart): begona qo'shgan guruhda bot QOLADI va faqat BITO savol-javobini beradi; kanaldan chiqadi;
+    Support guruhi o'zgarmaydi — mijozlar guruhiga lid kartalari tushmaydi."""
+    cora, st, ctx = make(tmp_path, [])
+    cora.s = dataclasses.replace(cora.s, support_chat_id=-4242)
+    left, jobs = [], []
+
+    async def leave(chat_id):
+        left.append(chat_id)
+    ctx.bot.leave_chat = leave
+    ctx.job_queue = NS(run_once=lambda cb, when, data=None, name=None: jobs.append((when, data)))
+
+    def upd(chat_id, ctype="supergroup", by=555):
+        return NS(my_chat_member=NS(chat=NS(id=chat_id, type=ctype, title="Mijozlar"), new_chat_member=NS(status="member"),
+                                    from_user=NS(id=by, is_bot=False, language_code="ru")))
+    run(cora.on_my_chat_member(upd(-555, "channel"), ctx))
+    run(cora.on_my_chat_member(upd(-666), ctx))                                 # begona odam qo'shdi
+    run(cora.on_my_chat_member(upd(-667, by=900), ctx))                         # menejer qo'shdi — lekin Support guruhi allaqachon bor
+    assert left == [-555] and jobs == [] and cora.s.support_chat_id == -4242
+    intro = [t for c, t, _ in ctx.bot.sent if c in (-666, -667)]
+    assert len(intro) == 2 and all("/ask" in t for t in intro)
+    assert st.db.execute("SELECT count(*) c FROM audit_log WHERE action='qa_group_joined'").fetchone()["c"] == 2
+    run(cora.job_leave_group(NS(job=NS(data=-666), bot=ctx.bot)))               # eski taymer qolgan bo'lsa ham — ochiq rejimda chiqmaydi
+    assert left == [-555]
 
 
 def test_per_user_media_quotas(tmp_path):

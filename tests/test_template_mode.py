@@ -16,7 +16,7 @@ from cora.bot import CoraBot
 from cora.brain import Brain
 from cora.factory import build_brain
 from cora.knowledge import AdminKB
-from cora.profile import CMDS, DESC, setup_bot_profile
+from cora.profile import CMDS, DESC, GROUP_CMDS, setup_bot_profile
 from cora.store import Store
 from cora.template_brain import FLOW, MSG, OPT, TemplateBrain, parse_amount
 from tests.test_e2e import FakeRequest, kb_of
@@ -405,19 +405,21 @@ def test_bot_profile_setup_covers_four_languages_and_survives_errors():
         async def set_my_short_description(self, text, language_code=None):
             self._rec("short", text, language_code)
 
-        async def set_my_commands(self, commands, language_code=None):
-            self._rec("cmds", commands, language_code)
+        async def set_my_commands(self, commands, language_code=None, scope=None):
+            self._rec("gcmds" if scope is not None else "cmds", commands, language_code)
 
         def _rec(self, k, v, lang):
             if self.fail:
                 raise TelegramError("down")
             self.calls.append((k, v, lang))
     b = PBot()
-    assert run(setup_bot_profile(b)) == 15
+    assert run(setup_bot_profile(b)) == 20                                                      # 5 til × (tavsif, qisqa tavsif, buyruqlar, guruh menyusi)
+    assert sum(1 for c in b.calls if c[0] == "gcmds") == 5 and all("ask" in [x.command for x in c[1]] for c in b.calls if c[0] in ("cmds", "gcmds"))
     langs = {c[2] for c in b.calls}
     assert langs == {None, "ru", "uz", "tg", "en"}
     assert all(len(v[0]) <= 512 and len(v[1]) <= 120 for v in DESC.values())                # Telegram chegaralari
     assert all(len(c) <= 32 and len(d) <= 256 for lst in CMDS.values() for c, d in lst)
+    assert all(len(c) <= 32 and 3 <= len(d) <= 256 for lst in GROUP_CMDS.values() for c, d in lst)
     assert run(setup_bot_profile(PBot(fail=True))) == 0                                       # xato — bot to'xtamaydi
 
 

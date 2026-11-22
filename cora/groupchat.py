@@ -97,6 +97,12 @@ def greeting_only(text: str) -> bool:
     return bool(toks) and not (set(toks) - _GREET - _FILLER) and bool(set(toks) & _GREET)
 
 
+def explicit_stats(text: str) -> bool:
+    """Statistika ANIQ so'raldimi ("statistika", "аналитика", "pending")? "oylik narxi qancha?" dagi "oylik" — statistika emas, savol."""
+    w = set(tokens(text))
+    return bool(w & (_ANALYTICS | _PENDING))
+
+
 # ----------------------------------------------------------------------------------------------------------- matnlar
 def _l(lang: str) -> str:
     return lang if lang in ("uz", "ru", "en") else "uz"
@@ -113,7 +119,8 @@ HELP_TEXT: Dict[str, str] = {
            "<b>Gaplashish</b>\n"
            "Menga {mention} deb yozing yoki mening xabarimga <b>reply</b> qiling: «kutilayotganlar», «statistika bugun», «7 kun», «#12» (lid kartasi), "
            "«holat», «yordam».\n"
-           "Qisqa so'zlar (<i>pending · statistika · holat · yordam · salom</i>) mention'siz ham ishlaydi — men guruhdagi xabarlarni ko'rsam.\n\n"
+           "Qisqa so'zlar (<i>pending · statistika · holat · yordam · salom</i>) mention'siz ham ishlaydi — men guruhdagi xabarlarni ko'rsam.\n"
+           "❓ <b>BITO bo'yicha savol</b>: <code>/ask narxi qancha?</code> yoki «{mention} oflayn ishlaydimi?» — tasdiqlangan bilim bazasidan javob beraman.\n\n"
            "<b>Mijoz bilan ishlash</b>\n"
            "Kartaga yoki mijoz xabariga <b>reply</b> qiling — matn, rasm, fayl, ovozli xabar mijozga boradi, bot to'xtaydi. "
            "📞 «Bog'lanildi» → mijozdan 1–5 baho so'raladi."),
@@ -127,7 +134,8 @@ HELP_TEXT: Dict[str, str] = {
            "<b>Общение</b>\n"
            "Напишите мне {mention} или ответьте (<b>reply</b>) на моё сообщение: «ожидающие», «статистика сегодня», «7 дней», «#12» (карточка лида), "
            "«статус», «помощь».\n"
-           "Короткие слова (<i>pending · статистика · статус · помощь · привет</i>) работают и без упоминания — если я вижу сообщения группы.\n\n"
+           "Короткие слова (<i>pending · статистика · статус · помощь · привет</i>) работают и без упоминания — если я вижу сообщения группы.\n"
+           "❓ <b>Вопрос по BITO</b>: <code>/ask сколько стоит?</code> или «{mention} работает без интернета?» — отвечу из проверенной базы знаний.\n\n"
            "<b>Работа с клиентом</b>\n"
            "Ответьте (<b>reply</b>) на карточку или сообщение клиента — текст, фото, файл, голосовое уйдут клиенту, бот замолчит. "
            "📞 «Связались» → клиента попросят оценить сервис 1–5."),
@@ -140,7 +148,8 @@ HELP_TEXT: Dict[str, str] = {
            "🧵 /topic — topics (manager only)\n\n"
            "<b>Chatting</b>\n"
            "Write {mention} or <b>reply</b> to my message: “pending”, “stats today”, “7 days”, “#12” (lead card), “status”, “help”.\n"
-           "Short words (<i>pending · stats · status · help · hi</i>) also work without a mention — when I can see the group's messages.\n\n"
+           "Short words (<i>pending · stats · status · help · hi</i>) also work without a mention — when I can see the group's messages.\n"
+           "❓ <b>BITO questions</b>: <code>/ask how much does it cost?</code> or “{mention} does it work offline?” — I answer from the verified knowledge base.\n\n"
            "<b>Working with a client</b>\n"
            "<b>Reply</b> to a card or a client message — text, photo, file or voice goes to the client and the bot steps aside. "
            "📞 “Contacted” → the client is asked to rate the service 1–5."),
@@ -194,6 +203,50 @@ ADMIN_THANKS: Dict[str, str] = {
     "ru": "🔓 Спасибо! Теперь я вижу сообщения группы — на «pending», «статистика», «статус», «помощь» отвечаю и без упоминания.",
     "en": "🔓 Thanks! I can now see the group's messages — I answer “pending”, “stats”, “status”, “help” even without a mention.",
 }
+QA_GROUP_JOINED: Dict[str, str] = {
+    "uz": "ℹ️ «{title}» guruhiga qo'shildim — u yerda BITO savollariga javob beraman. Support guruhi o'zgarmadi (lid kartalari u yerga tushmaydi). "
+          "Shu guruhni Support guruhi qilish kerak bo'lsa — o'sha guruhda /support yozing.",
+    "ru": "ℹ️ Меня добавили в группу «{title}» — там я отвечаю на вопросы о BITO. Support-группа не изменилась (карточки лидов туда не попадают). "
+          "Чтобы сделать её Support-группой — напишите там /support.",
+    "en": "ℹ️ I was added to “{title}” — I answer BITO questions there. The Support group is unchanged (lead cards don't go there). "
+          "To make it the Support group, send /support in that group.",
+}
+QA_GROUP_MANAGER_HINT: Dict[str, str] = {
+    "uz": "ℹ️ Bu guruh savol-javob rejimida (Support guruhi — boshqa). Shu guruhni Support guruhi qilish: /support",
+    "ru": "ℹ️ Эта группа в режиме вопросов-ответов (Support-группа — другая). Сделать её Support-группой: /support",
+    "en": "ℹ️ This group is in Q&amp;A mode (the Support group is another one). To make it the Support group: /support",
+}
+GAPS_TITLE: Dict[str, str] = {"uz": "❓ <b>Javobsiz savollar</b> ({n})", "ru": "❓ <b>Вопросы без ответа</b> ({n})", "en": "❓ <b>Unanswered questions</b> ({n})"}
+GAPS_EMPTY: Dict[str, str] = {
+    "uz": "✅ Javobsiz savol yo'q — hamma savolga bazadan javob topildi.", "ru": "✅ Вопросов без ответа нет.", "en": "✅ No unanswered questions.",
+}
+GAPS_DIGEST: Dict[str, str] = {
+    "uz": "❓ Bot javob topa olmagan savollar: <b>{n}</b> — /gaps (javob o'rgatsangiz, keyingi safar o'zi javob beradi)",
+    "ru": "❓ Вопросов, на которые бот не нашёл ответ: <b>{n}</b> — /gaps (научите — в следующий раз ответит сам)",
+    "en": "❓ Questions the bot could not answer: <b>{n}</b> — /gaps (teach it and it will answer next time)",
+}
+GAP_SRC: Dict[str, Dict[str, str]] = {
+    "uz": {"private": "shaxsiy", "group": "guruh", "staff": "xodimlar"}, "ru": {"private": "личка", "group": "группа", "staff": "сотрудники"},
+    "en": {"private": "private", "group": "group", "staff": "staff"},
+}
+TEACH_OK: Dict[str, str] = {
+    "uz": "✅ O'rgandim (L{id}): «{q}». Endi shunga o'xshash savollarga shu javobni beraman. O'chirish: <code>/forget {id}</code>",
+    "ru": "✅ Запомнил (L{id}): «{q}». Теперь на похожие вопросы отвечу так. Удалить: <code>/forget {id}</code>",
+    "en": "✅ Learned (L{id}): “{q}”. I'll give this answer to similar questions. Remove: <code>/forget {id}</code>",
+}
+TEACH_BAD: Dict[str, str] = {
+    "uz": "✍️ Format: <code>/teach 12 javob matni</code> (12 — /gaps dagi raqam) yoki <code>/teach savol => javob</code>",
+    "ru": "✍️ Формат: <code>/teach 12 текст ответа</code> (12 — номер из /gaps) или <code>/teach вопрос => ответ</code>",
+    "en": "✍️ Format: <code>/teach 12 answer text</code> (12 — the number from /gaps) or <code>/teach question => answer</code>",
+}
+SKIP_OK: Dict[str, str] = {"uz": "👌 #{id} e'tiborsiz qoldirildi.", "ru": "👌 #{id} пропущен.", "en": "👌 #{id} skipped."}
+NOT_FOUND: Dict[str, str] = {"uz": "🤷 #{id} topilmadi.", "ru": "🤷 #{id} не найден.", "en": "🤷 #{id} not found."}
+LEARNED_TITLE: Dict[str, str] = {"uz": "📚 <b>O'rgatilgan javoblar</b> ({n})", "ru": "📚 <b>Обученные ответы</b> ({n})", "en": "📚 <b>Taught answers</b> ({n})"}
+LEARNED_EMPTY: Dict[str, str] = {
+    "uz": "📚 Hali o'rgatilgan javob yo'q. /gaps — javobsiz savollar.", "ru": "📚 Обученных ответов пока нет. /gaps — вопросы без ответа.",
+    "en": "📚 No taught answers yet. /gaps — unanswered questions.",
+}
+FORGET_OK: Dict[str, str] = {"uz": "🗑 L{id} o'chirildi.", "ru": "🗑 L{id} удалён.", "en": "🗑 L{id} removed."}
 BTN: Dict[str, Dict[str, str]] = {
     "uz": {"today": "📊 Bugun", "pending": "⏳ Kutilayotganlar"},
     "ru": {"today": "📊 Сегодня", "pending": "⏳ Ожидающие"},

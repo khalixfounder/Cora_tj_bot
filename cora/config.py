@@ -98,6 +98,10 @@ class Settings:
     relay_debounce: float = 0.0             # soniya: hech kim olmagan suhbatda mijozning ketma-ket xabarlari BITTA xabarga yig'iladi (0 = darhol)
     handoff_timeout_min: int = 15           # operator kutgan mijozga hech kim javob bermasa, shuncha daqiqadan keyin bot auditni davom ettiradi
     support_chat_id: int = 0                # Support guruhi: menejer botni guruhga qo'shsa yoki guruhda /start bossa avtomatik ulanadi (SUPPORT_CHAT_ID — qo'lda)
+    # --- Guruhlarda BITO savol-javobi ---
+    groups_open: bool = True                # GROUPS_OPEN=1: bot istalgan guruhda qoladi va BITO savollariga javob beradi (lid/karta/analitika — faqat xodimlar guruhida).
+                                            # GROUPS_OPEN=0: eski qat'iy rejim — begona qo'shgan guruhdan 15 daqiqada chiqib ketadi
+    group_auto_answer: bool = True          # GROUP_AUTO_ANSWER=1: bot guruhdagi xabarlarni ko'rsa (admin), mention'siz ANIQ savollarga ham javob beradi (juda ishonchli bo'lsa)
 
 
 def get_settings(load_env: bool = True) -> Settings:
@@ -151,4 +155,6 @@ def get_settings(load_env: bool = True) -> Settings:
         relay_debounce=max(0.0, min(120.0, _float("RELAY_DEBOUNCE_SEC", 12.0))),
         handoff_timeout_min=max(1, _int("HANDOFF_TIMEOUT_MIN", 15)),
         support_chat_id=_int("SUPPORT_CHAT_ID", 0),
+        groups_open=_flag("GROUPS_OPEN", "1"),
+        group_auto_answer=_flag("GROUP_AUTO_ANSWER", "1"),
     )

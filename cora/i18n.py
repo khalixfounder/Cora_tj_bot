@@ -79,10 +79,10 @@ T: Dict[str, Dict[str, str]] = {
         "en": "I couldn't read that file 😔 Please send Excel (.xlsx) or CSV.",
     },
     "help": {
-        "tj": "ℹ️ Фармонҳо: /tj /ru /uz /en — забон, /operator — оператор, /delete — нест кардани маълумот.",
-        "ru": "ℹ️ Команды: /tj /ru /uz /en — язык, /operator — оператор, /delete — удалить данные.",
-        "uz": "ℹ️ Buyruqlar: /tj /ru /uz /en — til, /operator — operator, /delete — ma'lumotni o'chirish.",
-        "en": "ℹ️ Commands: /tj /ru /uz /en — language, /operator — human, /delete — erase my data.",
+        "tj": "ℹ️ Фармонҳо: /tj /ru /uz /en — забон, /ask — савол дар бораи BITO, /operator — оператор, /delete — нест кардани маълумот.\n❓ Саволро бевосита нависед ҳам мешавад: «нарх чанд аст?», «бе интернет кор мекунад?»",
+        "ru": "ℹ️ Команды: /tj /ru /uz /en — язык, /ask — вопрос о BITO, /operator — оператор, /delete — удалить данные.\n❓ Можно просто написать вопрос: «сколько стоит?», «работает без интернета?»",
+        "uz": "ℹ️ Buyruqlar: /tj /ru /uz /en — til, /ask — BITO haqida savol, /operator — operator, /delete — ma'lumotni o'chirish.\n❓ Savolni to'g'ridan-to'g'ri yozsangiz ham bo'ladi: «narxi qancha?», «oflayn ishlaydimi?»",
+        "en": "ℹ️ Commands: /tj /ru /uz /en — language, /ask — question about BITO, /operator — human, /delete — erase my data.\n❓ You can also just type a question: “how much does it cost?”, “does it work offline?”",
     },
     "polite": {
         "tj": "Лутфан, бо эҳтиром муошират кунем 🙏", "ru": "Давайте общаться уважительно 🙏",

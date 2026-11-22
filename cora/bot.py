@@ -17,6 +17,7 @@ import dataclasses
 import datetime as dt
 import functools
 import hashlib
+import html
 import logging
 import os
 import re
@@ -36,11 +37,13 @@ from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, 
 from telegram.request import HTTPXRequest
 
 from . import analytics, docs, filters, groupchat, ics, report, scoring
+from . import qa as qa_mod
 from .bito import BitoSink
 from .brain import Brain, Reply, to_telegram_html
 from .config import Settings
 from .crm import Crm
 from .i18n import LANG_BUTTONS, LANGS, greet_start, lang_from_telegram, tr
+from .i18n import detect as detect_lang
 from .knowledge import AdminKB
 from .profile import setup_manager_menu, setup_support_menu
 from .secure import clean_field, clean_text, normalize_phone
@@ -69,6 +72,7 @@ SUPPORT_WELCOME = ("✅ <b>Support guruhi ulandi!</b>\n"
                    "🔒 KP yuborish, rad etish va «Qayta yozish» faqat menejerga.\n\n"
                    "💬 Kartaga <b>reply</b> qilib matn, rasm, fayl yoki ovozli xabar yuborsangiz — mijozga boradi; mijoz yuborgan rasm/fayl ham shu yerga tushadi.\n"
                    "🤖 Menga yozing: <b>@mention</b> yoki mening xabarimga reply — «kutilayotganlar», «statistika bugun», «#12», «holat», «yordam».\n"
+                   "❓ BITO bo'yicha savollarga ham javob beraman: <b>/ask narxi qancha?</b> yoki @mention bilan savol.\n"
                    "📊 /analytics · ⏳ /pending · 🤖 /status · ℹ️ /help — hamma a'zo ishlata oladi.\n\n"
                    "⚙️ Guruhda mavzular (topic) bo'lsa: kerakli mavzuda <code>/topic leads</code> · <code>/topic operator</code> · <code>/topic ratings</code> "
                    "deb yozing (faqat menejer) — shu turdagi xabarlar o'sha mavzuga tushadi. Hozircha hammasi «General»ga keladi.")
@@ -81,6 +85,12 @@ RESUME_NOTE_STALE = ("The client pressed an expired button (the bot was restarte
 RESUME_NOTE = ("The conversation was paused because a human handoff was requested but nobody could take it yet; the client was already told that a "
                "specialist will reach out later. Continue the audit with ONE short, warm question about the most valuable missing slot. "
                "Do not promise that a human is joining now and do not request a handoff again.")
+RESUME_NOTE_ASIDE = ("The client asked a side question about BITO and the system has ALREADY answered it from the verified knowledge base "
+                     "(see the last assistant message). Do not repeat or contradict that answer. Continue the audit: briefly repeat your last "
+                     "question if it is still unanswered, otherwise ask ONE short question about the most valuable missing slot.")
+QA_MAX_TEXT = 600            # bundan uzun xabar — savol-javob emas (audit/LLM oqimi)
+QA_AUTO_GAP = 45             # guruhda bot mention'siz javob berganda: shu soniyada ko'pi bilan bitta
+QA_SAME_GAP = 600            # bir guruhda bir xil javob mention'siz takrorlanmasin (10 daqiqa)
 NOTIFY_LABELS: Dict[str, Dict[str, str]] = {
     "uz": {"title": "🔔 Bildirishnomalar", "now": "Hozir", "all": "🔔 Har bir lid ovoz bilan", "a": "🟢 Faqat A-lid va operator so'rovi ovoz bilan",
            "q": "🌙 Hammasi ovozsiz (kunlik xulosa 19:00)",
@@ -149,6 +159,8 @@ class CoraBot:
         self._grp_last: Dict[Tuple[int, str], float] = {}             # guruhda bir xil javob takrorlanmasin (spam/loop himoyasi)
         self._vis_cache: Dict[int, Tuple[float, Optional[bool]]] = {}  # guruhda bot hamma xabarni ko'radimi (30 soniya keshlanadi)
         self.mode = getattr(brain, "mode", "llm")
+        self.qa = qa_mod.QA(kb)                                       # BITO bilim bazasi: kim nima so'rasa — tasdiqlangan javob
+        self.qa.set_learned(store.learned_all())                      # menejer o'rgatgan javoblar (/teach) — qayta ishga tushganda ham
         # avval ulangan (juftlangan) menejer chati — qayta ishga tushganda ham saqlanadi
         paired = int(store.kv_get("manager_chat_id", "0") or 0)
         if not self.s.manager_chat_id and paired:
@@ -182,6 +194,12 @@ class CoraBot:
         app.add_handler(CommandHandler("pending", self.cmd_pending))
         app.add_handler(CommandHandler("settings", self.cmd_settings))
         app.add_handler(CommandHandler("status", self.cmd_status))
+        app.add_handler(CommandHandler("ask", self.cmd_ask))                           # BITO bo'yicha savol (hamma joyda, hamma uchun)
+        app.add_handler(CommandHandler("gaps", self.cmd_gaps))                         # menejer: javobsiz savollar
+        app.add_handler(CommandHandler("teach", self.cmd_teach))                       # menejer: javob o'rgatish
+        app.add_handler(CommandHandler("skip", self.cmd_skip))
+        app.add_handler(CommandHandler("learned", self.cmd_learned))
+        app.add_handler(CommandHandler("forget", self.cmd_forget))
         app.add_handler(CallbackQueryHandler(self.on_callback))
         app.add_handler(MessageHandler(F.CONTACT, self.on_contact))
         app.add_handler(MessageHandler(F.ChatType.GROUPS & F.REPLY & (F.PHOTO | F.Document.ALL | F.VOICE | F.AUDIO | F.VIDEO | F.VIDEO_NOTE | F.ANIMATION
@@ -998,12 +1016,194 @@ class CoraBot:
             text += "\n\n" + groupchat.pick(groupchat.VIS_LIMITED, self.s.report_lang)
         await self._reply_here(update, context, text, reply_markup=self._quick_buttons())
 
-    async def _not_connected_hint(self, update: Update, context) -> None:
-        """Ulanmagan guruhda /start, /help: jim turish o'rniga nima qilish kerakligini aytamiz (kam: 1 daqiqada bir marta)."""
+    async def _not_connected_hint(self, update: Update, context, manager_hint: bool = False) -> None:
+        """Xodimlar guruhi bo'lmagan guruhda /start, /help: jim turmaymiz (kam: 1 daqiqada bir marta).
+        Ochiq rejim (GROUPS_OPEN=1) — BITO savol-javobi qanday ishlashi; qat'iy rejim — guruhni menejer /start bilan ulashi kerakligi."""
         chat = update.effective_chat
-        if chat.type not in ("group", "supergroup") or not self.s.manager_chat_id or not self._grp_gate(chat.id, "nc", 60):
+        if chat.type not in ("group", "supergroup") or not self._grp_gate(chat.id, "nc", 60):
             return
-        await self._reply_here(update, context, groupchat.pick(groupchat.NOT_CONNECTED, self.s.report_lang))
+        if not self.s.groups_open:
+            if self.s.manager_chat_id:
+                await self._reply_here(update, context, groupchat.pick(groupchat.NOT_CONNECTED, self.s.report_lang))
+            return
+        text = qa_mod.GROUP_INTRO[self._user_lang(update.effective_user)].replace("{mention}", groupchat.mention(self._bot_ident()[0]))
+        if manager_hint:
+            text += "\n\n" + groupchat.pick(groupchat.QA_GROUP_MANAGER_HINT, self.s.report_lang)
+        await self._reply_here(update, context, text)
+
+    # ------------------------------------------------------------- BITO savol-javobi (bilim bazasi): shaxsiy chat va istalgan guruh
+    @staticmethod
+    def _user_lang(u) -> str:
+        """Guruhda javob tili uchun boshlang'ich taxmin: Telegram interfeys tili (tojik UI yo'q — odatda rus)."""
+        return lang_from_telegram(getattr(u, "language_code", None)) or "ru"
+
+    @staticmethod
+    def _qa_lang(text: str, fallback: str) -> str:
+        lang, _ = detect_lang(text or "", fallback)
+        return lang if lang in LANGS else (fallback if fallback in LANGS else "ru")
+
+    def _qa_markup(self, ans: "qa_mod.Answer", lang: str) -> Optional[InlineKeyboardMarkup]:
+        """'Yana' (javobdan keyin) yoki 'qaysi mavzu?' (aniqlashtirish) tugmalari. Callback: qa:<til>:<yozuv id> (oq ro'yxat bilan tekshiriladi)."""
+        if not ans.options:
+            return None
+        pre = "➕ " if ans.kind == "answer" else ""
+        rows = [[InlineKeyboardButton((pre + html.unescape(lbl))[:60], callback_data=f"qa:{lang}:{eid}")] for eid, lbl in ans.options[:3]]
+        return InlineKeyboardMarkup(rows)
+
+    def _log_gap(self, text: str, lang: str, src: str) -> None:
+        """Javob topilmagan savol — o'rganish ro'yxatiga (shaxssiz, telefon/token yashirilgan, shifrlangan). Menejer: /gaps → /teach."""
+        try:
+            self.store.gap_add(clean_text(text, 300), qa_mod.gap_key(text), lang, src)
+        except Exception:  # noqa: BLE001 — o'rganish ro'yxati asosiy oqimni buzmasin
+            log.exception("kb gap yozilmadi")
+
+    @staticmethod
+    def _replies_to_someone(m) -> bool:
+        """Xabar boshqa odamning xabariga javobmi (odamlar o'zaro gaplashyapti)? Forum mavzusidagi 'mavzu boshi' — javob emas."""
+        rt = getattr(m, "reply_to_message", None)
+        if rt is None:
+            return False
+        if getattr(m, "is_topic_message", False) and getattr(rt, "message_id", None) == getattr(m, "message_thread_id", None):
+            return False
+        return True
+
+    async def _group_kb(self, update: Update, context, addressed: bool, staff: bool, text: Optional[str] = None) -> bool:
+        """Guruhda BITO savoli → bilim bazasidan javob (o'sha mavzuda, o'sha xabarga reply). True — javob berildi (yoki ataylab jim qolindi).
+        Mention'siz (bot guruhni ko'rsa): faqat ANIQ savol, juda ishonchli moslik, boshqa odamga javob bo'lmagan xabar va kam-kam (spam yo'q)."""
+        m, u, chat = update.message, update.effective_user, update.effective_chat
+        if not m or not u or getattr(u, "is_bot", False):
+            return False
+        raw = text if text is not None else (m.text or "")
+        if len(raw) > QA_MAX_TEXT * 2:
+            return False
+        q = clean_text(groupchat.strip_mentions(raw), QA_MAX_TEXT).strip()
+        if not q:
+            return False
+        if not addressed:
+            if not self.s.group_auto_answer or len(q) > 300 or not qa_mod.strong_question(q) or self._replies_to_someone(m):
+                return False
+        lang = self._qa_lang(q, self.s.report_lang if staff else self._user_lang(u))
+        ans = self.qa.ask(q, lang, min_score=0.0 if addressed else qa_mod.AUTO_MIN)
+        if not addressed:
+            if ans.kind != "answer":
+                return False
+            if not self._grp_gate(chat.id, f"qa:{ans.entry_id}", QA_SAME_GAP) or not self._grp_gate(chat.id, "qa_auto", QA_AUTO_GAP):
+                return False
+        if ans.kind == "none" and not (qa_mod.is_question(q) and self.qa.relevant(q, ans)):
+            if staff:
+                return False                                        # savol emas / mavzudan tashqari — chaqiruvchi "tushunmadim" menyusini ko'rsatadi
+            if not self.limiter.allow(f"qa:{u.id}") or not self._grp_gate(chat.id, "nc", 60):
+                return True
+            body = (qa_mod.OFF_TOPIC[lang] if qa_mod.is_question(q)
+                    else qa_mod.GROUP_INTRO[lang].replace("{mention}", groupchat.mention(self._bot_ident()[0])))
+            await self._reply_here(update, context, body)
+            return True
+        if not self.limiter.allow(f"qa:{u.id}"):
+            return True
+        if ans.kind == "none":
+            body = qa_mod.NO_ANSWER[lang]
+            tg = qa_mod.contact_handle(self.kb)
+            if tg:
+                body += qa_mod.NO_ANSWER_GROUP[lang].replace("{tg}", tg)
+            self._log_gap(q, lang, "staff" if staff else "group")
+        else:
+            body = ans.text
+        await self._reply_here(update, context, body, reply_markup=self._qa_markup(ans, lang))
+        self.store.log("bot", "qa_group", f"chat:{chat.id}", {"kind": ans.kind, "entry": ans.entry_id, "auto": not addressed})
+        return True
+
+    async def _group_qa(self, update: Update, context) -> None:
+        """Xodimlar guruhi bo'lmagan istalgan guruh (GROUPS_OPEN=1): bot BITO savollariga javob beradi. Lid, karta, analitika bu yerda YO'Q,
+        guruh a'zolari kontakt sifatida saqlanmaydi."""
+        chat, m = update.effective_chat, update.message
+        if chat.type not in ("group", "supergroup") or not self.s.groups_open or not m:
+            return
+        if getattr(m, "sender_chat", None) is not None or getattr(m, "is_automatic_forward", False):
+            return                                                  # kanal / anonim admin nomidan — shaxs emas
+        await self._group_kb(update, context, addressed=self._addressed(m), staff=False)
+
+    async def _try_qa(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str, forced: bool = False) -> bool:
+        """Shaxsiy chat: mijoz BITO haqida SAVOL bersa — bilim bazasidan tasdiqlangan javob, keyin audit to'xtamasdan davom etadi.
+        Audit javoblari ("Excelda yuritaman", "dorixona", "Rustam") savol emas — o'tkazib yuboriladi; savol esa audit javobi sifatida YOZILMAYDI.
+        forced=True — /ask buyrug'i. True — xabar shu yerda hal qilindi."""
+        if len(text) > QA_MAX_TEXT:
+            return False
+        tpl = (cv.get("slots") or {}).get("_tpl") or {}
+        done = bool(tpl.get("done")) or cv.get("status") in ("ready", "reported", "rejected")
+        strong = forced or qa_mod.strong_question(text)
+        if not (strong or done):
+            return False
+        if self.store.user_messages_today(ct["id"]) >= self.s.llm_daily_per_user * 2:
+            return False                                            # kunlik limit — Brain halol javob beradi
+        lang0 = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        lang = self._qa_lang(text, lang0) if len(text) > 6 else lang0
+        ans = self.qa.ask(text, lang)
+        if not strong and (ans.kind != "answer" or ans.score < qa_mod.ANSWER_MIN * 1.6):
+            return False                                            # audit tugagan, lekin savol emas: faqat juda aniq mavzu bo'lsa javob
+        if ans.kind == "none" and not forced and (len(qa_mod.tokens(text)) < 3 or self.mode == "llm" or not self.qa.relevant(text, ans)):
+            return False                                            # qisqa/aloqasiz — audit oqimi; Claude rejimida noma'lum savolni Claude hal qiladi
+        if ans.kind == "clarify" and self.mode == "llm" and not forced:
+            return False
+        chat_id = update.effective_chat.id
+        async with self.locks[chat_id]:
+            self.store.add_message(cv["id"], "user", text)
+            if lang != lang0:
+                self.store.update_contact(ct["id"], lang=lang)       # mijoz boshqa tilda yozdi — audit ham shu tilda davom etadi
+            if ans.kind != "none":
+                body = ans.text
+            elif self.qa.relevant(text, ans):
+                body = qa_mod.NO_ANSWER[lang] + qa_mod.NO_ANSWER_PRIVATE[lang]
+            else:
+                body = qa_mod.OFF_TOPIC[lang]                            # /ask bilan mavzudan tashqari savol
+            await self._send(context.bot, chat_id, body, safe_html=True, reply_markup=self._qa_markup(ans, lang))
+            now = time.time()
+            self.store.add_message(cv["id"], "assistant", qa_mod.plain(body))
+            self.store.update_conv(cv["id"], last_user_ts=now, last_bot_ts=now)
+        self.store.log("bot", f"qa_{ans.kind}", str(cv["id"]), {"entry": ans.entry_id})
+        if ans.kind == "none" and self.qa.relevant(text, ans):
+            self._log_gap(text, lang, "private")
+        cv2 = self.store.conv(cv["id"]) or cv
+        if not done and not cv2.get("human_mode") and not self.pending_handoff(cv2):
+            await self._continue_after_qa(update, context, cv["id"])
+        return True
+
+    async def _continue_after_qa(self, update: Update, context, conv_id: int) -> None:
+        """Yon savolga javobdan keyin audit qotib qolmasin: joriy (yoki keyingi) savol tugmalari bilan qayta beriladi."""
+        async with self.locks[update.effective_chat.id]:
+            rep = await self.brain.handle(conv_id, [{"type": "text", "text": RESUME_PLACEHOLDER}], "", is_button=True,
+                                          extra={"resume": True, "resume_note": RESUME_NOTE_ASIDE}, store_user=False)
+            if rep.silent or not (rep.text or "").strip():
+                return
+            await self._deliver(update, context, rep, conv_id)
+
+    async def _qa_callback(self, update: Update, context) -> None:
+        """'qa:<til>:<id>' tugmasi: o'sha mavzu javobi (shaxsiy chatda ham, guruhda ham — hamma uchun ochiq ma'lumot)."""
+        q = update.callback_query
+        await self._fire(q.answer())
+        parts = (q.data or "")[:64].split(":")
+        if len(parts) != 3 or parts[1] not in LANGS or not re.fullmatch(r"[A-Za-z0-9_]{1,40}", parts[2]):
+            self.store.log("security", "bad_callback", f"user:{q.from_user.id}")
+            return
+        lang, eid = parts[1], parts[2]
+        u, chat, msg = q.from_user, update.effective_chat, q.message
+        if getattr(u, "is_bot", False) or not self.limiter.allow(f"qa:{u.id}"):
+            return
+        ans = self.qa.render(eid, lang)
+        if ans is None:
+            return
+        kw: Dict[str, Any] = {}
+        if chat.type != "private" and msg is not None:
+            th = getattr(msg, "message_thread_id", None)
+            if th and getattr(msg, "is_topic_message", False):
+                kw["message_thread_id"] = th
+            kw["reply_parameters"] = ReplyParameters(message_id=msg.message_id, allow_sending_without_reply=True)
+        await self._send(context.bot, chat.id, ans.text, safe_html=True, reply_markup=self._qa_markup(ans, lang), **kw)
+        if chat.type == "private":
+            try:
+                _, cv = self._ctx(update)
+                self.store.add_message(cv["id"], "assistant", qa_mod.plain(ans.text))
+            except _Ignore:
+                pass
 
     async def _group_status(self, update: Update, context) -> None:
         start = dt.datetime.combine(dt.date.today(), dt.time.min).timestamp()
@@ -1030,9 +1230,17 @@ class CoraBot:
         if not m or not u or getattr(u, "is_bot", False) or not (m.text or "").strip():
             return
         addressed = self._addressed(m)
-        intent = groupchat.detect(clean_text(m.text, 300), addressed)
-        if intent is None:
-            return
+        text = clean_text(m.text, 300)
+        intent = groupchat.detect(text, addressed)
+        kb_first = intent is None or intent.kind == groupchat.UNKNOWN or (
+            intent.kind == groupchat.ANALYTICS and not groupchat.explicit_stats(text) and qa_mod.strong_question(text))   # "oylik narxi qancha?"
+        if kb_first:                                                 # BITO savoli bo'lsa — bilim bazasidan javob
+            if self._group_manager_chat(update) and not await self._manager_ok(u.id):
+                return
+            if await self._group_kb(update, context, addressed=addressed, staff=True):
+                return
+            if intent is None:
+                return
         if self._group_manager_chat(update) and not await self._manager_ok(u.id):
             return
         chat_id, lang = update.effective_chat.id, self.s.report_lang
@@ -1124,8 +1332,21 @@ class CoraBot:
         title = getattr(cm.chat, "title", "") or ""
         adder = getattr(cm, "from_user", None)
         if cm.chat.type in ("group", "supergroup"):
-            if adder and not getattr(adder, "is_bot", False) and self._is_manager_id(adder.id):
-                return await self._connect_support(context, cid, adder.id, title)
+            manager_added = bool(adder and not getattr(adder, "is_bot", False) and self._is_manager_id(adder.id))
+            if manager_added and (not self.s.support_chat_id or not self.s.groups_open):
+                return await self._connect_support(context, cid, adder.id, title)     # birinchi guruh (yoki qat'iy rejim) — Support guruhi
+            if self.s.groups_open:
+                # Ochiq rejim: savol-javob guruhi. Support guruhi O'ZGARMAYDI — mijozlar guruhiga lid kartalari (telefon raqamlari) tushib qolmasin.
+                self.store.log("bot", "qa_group_joined", f"chat:{cid}", {"title": clean_field(title, 80), "by_manager": manager_added})
+                intro = qa_mod.GROUP_INTRO[self._user_lang(adder)].replace("{mention}", groupchat.mention(self._bot_ident()[0]))
+                try:
+                    await self._send(context.bot, cid, intro, safe_html=True)
+                except TelegramError:
+                    pass
+                if manager_added:
+                    await self._notify_manager(groupchat.pick(groupchat.QA_GROUP_JOINED, self.s.report_lang)
+                                               .replace("{title}", _esc(clean_field(title, 80) or str(cid))))
+                return
             try:
                 await self._send(context.bot, cid, "👋 Men CORA. Bu guruhni <b>Support guruhi</b> qilish uchun menejer shu yerda <b>/start</b> yozsin. "
                                                     "15 daqiqa ichida ulanmasa guruhdan chiqaman.", safe_html=True)
@@ -1143,7 +1364,7 @@ class CoraBot:
 
     async def job_leave_group(self, context: ContextTypes.DEFAULT_TYPE) -> None:
         cid = context.job.data
-        if cid in (self.s.manager_chat_id, self.s.support_chat_id):
+        if cid in (self.s.manager_chat_id, self.s.support_chat_id) or self.s.groups_open:
             return
         try:
             await context.bot.leave_chat(cid)
@@ -1165,8 +1386,11 @@ class CoraBot:
                 await self._reply_here(update, context, await self._support_welcome(chat.id))
             return
         if chat.type in ("group", "supergroup") and self.s.manager_chat_id and self._is_manager_id(u.id):
-            await self._connect_support(context, chat.id, u.id, getattr(chat, "title", "") or "")
-            return
+            if not self.s.support_chat_id or not self.s.groups_open:
+                await self._connect_support(context, chat.id, u.id, getattr(chat, "title", "") or "")
+                return
+            # Support guruhi allaqachon bor: /start uni JIMGINA almashtirmaydi (mijozlar guruhiga lid kartalari tushmasin). Almashtirish — /support.
+            return await self._not_connected_hint(update, context, manager_hint=True)
         await self._not_connected_hint(update, context)
 
     @guarded
@@ -1308,6 +1532,111 @@ class CoraBot:
                                    "🗑 Mijoz ma'lumotlarini o'chirishni so'radi. Bot BITO'dan o'chira olmaydi — qo'lda o'chiring: "
                                    f"mijoz {sync.get('customer_id')}, buyurtma {sync.get('order_id')}", hours=0)
 
+    # ------------------------------------------------------------- /ask va o'rganish (menejer o'rgatadi)
+    @guarded
+    async def cmd_ask(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """/ask <savol> — BITO bo'yicha savol: shaxsiy chatda ham, istalgan guruhda ham (guruh maxfiylik rejimida ham ishlaydi)."""
+        m, u, chat = update.message, update.effective_user, update.effective_chat
+        if not m or not u or getattr(u, "is_bot", False):
+            return
+        q = clean_text(" ".join(getattr(context, "args", None) or []), QA_MAX_TEXT)
+        if chat.type == "private":
+            ct, cv = self._ctx(update)
+            lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+            if not q:
+                return await self._send(context.bot, chat.id, qa_mod.ASK_USAGE[lang], safe_html=True)
+            if self.limiter.allow(str(u.id)):
+                await self._try_qa(update, context, ct, cv, q, forced=True)
+            return
+        if self._group_manager_chat(update) and not await self._manager_ok(u.id):
+            return
+        if chat.type not in ("group", "supergroup") or (not self.s.groups_open and not self._staff_group(update)):
+            return
+        if not q:
+            if self.limiter.allow(f"qa:{u.id}"):
+                await self._reply_here(update, context, qa_mod.ASK_USAGE[self._user_lang(u)])
+            return
+        await self._group_kb(update, context, addressed=True, staff=self._staff_group(update), text=q)
+
+    def _cmd_arg(self, update: Update) -> str:
+        parts = (getattr(update.message, "text", None) or "").split(maxsplit=1)
+        return parts[1].strip() if len(parts) > 1 else ""
+
+    @guarded
+    async def cmd_gaps(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Menejer: bot javob topa olmagan savollar (ko'p so'ralgani yuqorida). Javob o'rgatish — /teach."""
+        if not await self._manager_gate(update):
+            return
+        lang, rows = self.s.report_lang, self.store.gaps_open(10)
+        if not rows:
+            return await self._reply_here(update, context, groupchat.pick(groupchat.GAPS_EMPTY, lang))
+        src = groupchat.GAP_SRC.get(lang, groupchat.GAP_SRC["uz"])
+        lines = [groupchat.pick(groupchat.GAPS_TITLE, lang).replace("{n}", str(self.store.gaps_open_count()))]
+        for g in rows:
+            lines.append(f"<b>#{g['id']}</b> ×{g['n']} · {_esc(g['lang'] or '?')} · {src.get(g['src'], _esc(g['src'] or ''))} — «{_esc(g['q'][:160])}»")
+        lines.append("\n" + qa_mod.TEACH_HINT.get(lang, qa_mod.TEACH_HINT["uz"]).replace("{id}", str(rows[0]["id"])))
+        await self._reply_here(update, context, "\n".join(lines))
+
+    @guarded
+    async def cmd_teach(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Menejer: '/teach 12 javob' (12 — /gaps raqami) yoki '/teach savol => javob'. O'rgatilgan javob darhol ishlaydi, hamma joyda."""
+        if not await self._manager_gate(update):
+            return
+        lang, body = self.s.report_lang, self._cmd_arg(update)
+        gid: Optional[int] = None
+        q = a = ""
+        glang = ""
+        mm = re.match(r"#?(\d{1,9})\s+(.+)$", body, re.S)
+        if mm:
+            g = self.store.gap(int(mm.group(1)))
+            if not g:
+                return await self._reply_here(update, context, groupchat.pick(groupchat.NOT_FOUND, lang).replace("{id}", mm.group(1)))
+            gid, q, a, glang = g["id"], g["q"], mm.group(2), g["lang"] or ""
+        elif "=>" in body:
+            q, a = (x.strip() for x in body.split("=>", 1))
+        q, a = clean_text(q, 300), clean_text(a, 1500)
+        if len(q) < 3 or len(a) < 3:
+            return await self._reply_here(update, context, groupchat.pick(groupchat.TEACH_BAD, lang))
+        lid = self.store.learned_add(q, a, glang or self._qa_lang(q, lang), f"manager:{update.effective_user.id}", gid)
+        if gid:
+            self.store.gap_set_status(gid, "answered")
+        self.qa.set_learned(self.store.learned_all())
+        self.store.log(f"manager:{update.effective_user.id}", "kb_teach", f"learned:{lid}", {"gap": gid})
+        await self._reply_here(update, context, groupchat.pick(groupchat.TEACH_OK, lang).replace("{id}", str(lid)).replace("{q}", _esc(q[:120])))
+
+    @guarded
+    async def cmd_skip(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if not await self._manager_gate(update):
+            return
+        lang, arg = self.s.report_lang, self._cmd_arg(update).lstrip("#")
+        if not arg.isdigit() or not self.store.gap(int(arg)):
+            return await self._reply_here(update, context, groupchat.pick(groupchat.NOT_FOUND, lang).replace("{id}", _esc(arg[:12])))
+        self.store.gap_set_status(int(arg), "ignored")
+        await self._reply_here(update, context, groupchat.pick(groupchat.SKIP_OK, lang).replace("{id}", arg))
+
+    @guarded
+    async def cmd_learned(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if not await self._manager_gate(update):
+            return
+        lang, rows = self.s.report_lang, self.store.learned_all()
+        if not rows:
+            return await self._reply_here(update, context, groupchat.pick(groupchat.LEARNED_EMPTY, lang))
+        lines = [groupchat.pick(groupchat.LEARNED_TITLE, lang).replace("{n}", str(len(rows)))]
+        for r in rows[-15:]:
+            lines.append(f"<b>L{r['id']}</b> «{_esc(r['q'][:80])}» → {_esc(r['a'][:120])}")
+        await self._reply_here(update, context, "\n".join(lines))
+
+    @guarded
+    async def cmd_forget(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        if not await self._manager_gate(update):
+            return
+        lang, arg = self.s.report_lang, self._cmd_arg(update).lstrip("#Ll")
+        if not arg.isdigit() or not self.store.learned_del(int(arg)):
+            return await self._reply_here(update, context, groupchat.pick(groupchat.NOT_FOUND, lang).replace("{id}", _esc(arg[:12])))
+        self.qa.set_learned(self.store.learned_all())
+        self.store.log(f"manager:{update.effective_user.id}", "kb_forget", f"learned:{arg}")
+        await self._reply_here(update, context, groupchat.pick(groupchat.FORGET_OK, lang).replace("{id}", arg))
+
     @guarded
     async def cmd_status(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Menejer uchun: bot qaysi rejimda, bugun nechta lid, navbatda nima bor. Support guruhida — a'zolarga qisqartirilgan holat."""
@@ -1423,7 +1752,7 @@ class CoraBot:
             if update.effective_chat.type != "private":
                 return await self._group_assistant(update, context)      # xodimlar guruhi: botga @mention / reply / qisqa so'z — javob beradi
         if update.effective_chat.type != "private":
-            return
+            return await self._group_qa(update, context)                # boshqa guruhlar: BITO savollariga javob (lid/karta yo'q)
         await self._process_text(update, context, (update.message.text or "").strip())
 
     async def _process_text(self, update: Update, context, text: str, history_prefix: str = "") -> None:
@@ -1457,6 +1786,8 @@ class CoraBot:
             return await self._operator_request(update, context, ct, cv)
         if self.pending_handoff(cv):                                 # operator so'rovi telefon kutmoqda: matn raqam bo'lsa — saqlanadi, bo'lmasa qayta so'raladi
             return await self._phone_reply(update, context, ct, cv, text)
+        if await self._try_qa(update, context, ct, cv, text):
+            return                                                   # BITO haqida savol: bilim bazasidan javob, audit davom etadi
         await self._run_brain(update, context, cv["id"], [{"type": "text", "text": text}], history_prefix + text)
 
     @guarded
@@ -1574,6 +1905,8 @@ class CoraBot:
             return await self._manager_callback(update, context)
         if data.startswith(("an:", "ns:")):
             return await self._manager_panel_callback(update, context)
+        if data.startswith("qa:"):
+            return await self._qa_callback(update, context)               # bilim bazasi tugmalari: shaxsiy chatda ham, guruhda ham
         # tugma "soati"ni darhol o'chiramiz va xatosini yutamiz: eski/muddati o'tgan tugma ("query is too old") endi qayta ishlashni TO'XTATMAYDI
         await self._fire(q.answer())
         if update.effective_chat.type != "private":
@@ -2073,6 +2406,9 @@ class CoraBot:
         if pend:
             ptext, prows = analytics.format_pending(pend, lang)
             text, rows = text + "\n\n" + ptext, prows + rows
+        gaps = self.store.gaps_open_count()
+        if gaps:                                                     # bot javob topa olmagan savollar — o'rgatish uchun
+            text += "\n\n" + groupchat.pick(groupchat.GAPS_DIGEST, lang).replace("{n}", str(gaps))
         markup = InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in rows])
         await self._send(context.bot, self.s.manager_chat_id, text, safe_html=True, reply_markup=markup)
 

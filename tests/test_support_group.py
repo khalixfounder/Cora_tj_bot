@@ -55,7 +55,8 @@ def test_manager_adding_the_bot_registers_the_support_group_and_it_survives_rest
 
 
 def test_stranger_adding_the_bot_gets_a_grace_period_and_manager_start_in_the_group_registers_it(tmp_path):
-    cora, st, ctx = tbot(tmp_path)
+    """Qat'iy rejim (GROUPS_OPEN=0)."""
+    cora, st, ctx = tbot(tmp_path, groups_open=False)
     jobs = []
     ctx.job_queue = NS(run_once=lambda cb, when, data=None, name=None: jobs.append((when, data)))
     run(cora.on_my_chat_member(my_member(-1002, by=555), ctx))
@@ -73,7 +74,7 @@ def test_group_start_help_and_support_command_rules(tmp_path):
     cora, st, ctx = tbot(tmp_path)
     run(cora.cmd_start(group_msg(-1003, 555, "/start"), ctx))                                                  # begona guruh, begona odam: ulanmaydi, lekin JIM ham emas
     assert cora.s.support_chat_id == 0 and len(cora.bot.sent) == 1 and cora.bot.sent[0][0] == -1003
-    assert "menejer akkauntidan" in cora.bot.sent[0][1]                                                        # nima qilish kerakligi aytiladi
+    assert "/ask" in cora.bot.sent[0][1]                                                                       # ochiq rejim: savol berish yo'li aytiladi
     run(cora.cmd_start(group_msg(-1003, 555, "/start"), ctx))                                                  # darhol qayta — spam bo'lmasin
     run(cora.cmd_support(group_msg(-1003, 555, "/support"), ctx))
     assert cora.s.support_chat_id == 0 and len(cora.bot.sent) == 1
@@ -89,6 +90,20 @@ def test_group_start_help_and_support_command_rules(tmp_path):
     cora.bot.sent.clear()
     run(cora.cmd_start(group_msg(-100, 555, "/start"), ctx))                                                   # menejer guruhidagi begona a'zoga — jim
     assert cora.bot.sent == []
+
+
+def test_open_mode_manager_start_in_another_group_does_not_silently_move_the_support_group(tmp_path):
+    """Support guruhi bor: menejer boshqa (mijozlar) guruhida /start yozsa yoki botni qo'shsa — Support JIMGINA ko'chmaydi
+    (aks holda lid kartalari, telefon raqamlari mijozlar guruhiga tushib qolardi). Ko'chirish faqat aniq /support bilan."""
+    cora, st, ctx = with_group(tmp_path)
+    assert cora.s.support_chat_id == GRP
+    run(cora.cmd_start(group_msg(-2001, 900, "/start"), ctx))
+    assert cora.s.support_chat_id == GRP and "/support" in cora.bot.sent[-1][1] and cora.bot.sent[-1][0] == -2001
+    run(cora.on_my_chat_member(my_member(-2002, by=900), ctx))
+    assert cora.s.support_chat_id == GRP
+    assert any(c == -100 and "/support" in t for c, t, _ in cora.bot.sent)                                    # menejerga: qanday ko'chirish mumkin
+    run(cora.cmd_support(group_msg(-2001, 900, "/support"), ctx))                                              # aniq buyruq — ko'chadi
+    assert cora.s.support_chat_id == -2001
 
 
 def test_support_command_in_the_managers_private_chat_shows_the_state(tmp_path):
