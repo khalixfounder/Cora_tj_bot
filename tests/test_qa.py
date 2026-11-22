@@ -152,19 +152,16 @@ def test_unaddressed_mode_answers_only_when_very_sure(tmp_path):
 
 
 # ======================================================================= admin bazasidan dinamik javoblar
-def test_price_comes_only_from_admin_kb_with_currency_first(tmp_path):
-    engine = qa(tmp_path)
-    t = engine.ask("narxi qancha?", "uz").text
-    assert "$500–1 500" in t and "Start" in t and "Biznes" in t and "demo" in t
-    assert "so'm" not in t and "290" not in t
-    ru = engine.ask("сколько стоит?", "ru").text
-    assert "Бизнес" in ru and "перенос данных" in ru and "$1 500–3 000" in ru                     # standart yo'nalish — tarjimasi bilan
+def test_price_is_never_quoted_and_points_to_the_audit_and_a_specialist(tmp_path):
+    """Narx aytilmaydi (admin bazasida narx bo'lsa ham): har bir biznesga alohida — to'liq auditdan keyin mutaxassis aytadi."""
     data = json.loads(json.dumps(DEFAULT_KB))
     data["packages"]["start"]["price_usd"] = 1200
-    data["packages"]["biznes"]["price_somoni"] = 9000
-    data["packages"]["pro"]["direction"] = "Yangi yo'nalish"                                    # admin o'zgartirdi — eskirgan tarjima chiqmaydi
-    tj = qa(tmp_path, data).ask("нарх чанд аст?", "tj").text
-    assert "$1 200" in tj and "Сомонӣ 9 000" in tj and "Yangi yo'nalish" in tj and "1200$" not in tj
+    engine = qa(tmp_path, data)
+    for q, lang, word in (("narxi qancha?", "uz", "audit"), ("сколько стоит?", "ru", "аудит"), ("нарх чанд аст?", "tj", "аудит"),
+                          ("how much does it cost?", "en", "audit")):
+        t = engine.ask(q, lang).text
+        assert word in t and "/start" in t, q
+        assert not re.search(r"\$\s?\d|\d\s?\$|somoni|сомон", t, re.I), (q, t)
 
 
 def test_contacts_hours_and_offline_override_from_admin_kb(tmp_path):
@@ -250,7 +247,7 @@ def test_ask_command_in_private_chat(tmp_path):
     assert "/ask" in cora.bot.sent[-1][1]
     ctx.args = ["narxi", "qancha?"]
     run(cora.cmd_ask(tg_update(text="/ask narxi qancha?"), ctx))
-    assert any("$3 000–7 000" in t for _, t, _ in cora.bot.sent[-2:])                           # test bazasidagi paket byudjeti
+    assert any("audit" in t and "$" not in t for _, t, _ in cora.bot.sent[-2:])                 # narx aytilmaydi — audit va mutaxassis
 
 
 # ======================================================================= guruhlar
@@ -262,7 +259,7 @@ def test_any_group_gets_answers_without_leads_spam_or_stored_members(tmp_path):
     contacts = st.db.execute("SELECT count(*) c FROM contacts").fetchone()["c"]
     run(cora.on_text(gmsg(CLIENT, 555, "@cora_tj_bot narxi qancha?", thread=9, mid=77), ctx))
     c, text, kw = cora.bot.sent[-1]
-    assert c == CLIENT and "$3 000–7 000" in text and kw["reply_parameters"].message_id == 77 and kw["message_thread_id"] == 9
+    assert c == CLIENT and "audit" in text and "$" not in text and kw["reply_parameters"].message_id == 77 and kw["message_thread_id"] == 9
     n = len(cora.bot.sent)
     for chatter in ("ertaga uchrashamiz", "narxini bilasanmi?", "kim oldi buni?", "ok"):
         run(cora.on_text(gmsg(CLIENT, 556, chatter), ctx))                                       # odamlar o'zaro — bot aralashmaydi
@@ -294,7 +291,7 @@ def test_group_greeting_off_topic_unknown_and_ask_command(tmp_path):
 def test_staff_group_price_question_is_not_mistaken_for_monthly_stats(tmp_path):
     cora, st, ctx = with_group(tmp_path)
     run(cora.on_text(gmsg(GRP, 555, "@cora_tj_bot BITO oylik narxi qancha?"), ctx))
-    assert "Paketlar" in cora.bot.sent[-1][1] or "Narx" in cora.bot.sent[-1][1]
+    assert "Narx" in cora.bot.sent[-1][1] and "$" not in cora.bot.sent[-1][1]
     run(cora.on_text(gmsg(GRP, 555, "@cora_tj_bot statistika"), ctx))
     assert "CORA analitika" in cora.bot.sent[-1][1]
     run(cora.on_text(gmsg(GRP, 555, "@cora_tj_bot ob-havo qanday bo'ladi"), ctx))               # mavzudan tashqari — xodim menyusi
@@ -376,4 +373,4 @@ def test_group_never_answers_in_english_just_because_telegram_is_in_english(tmp_
     t = cora.bot.sent[-1][1]
     assert "Ман <b>CORA</b>" in t and "Я <b>CORA</b>" in t and "I'm" not in t
     run(cora.on_text(gmsg(CLIENT, 556, "@cora_tj_bot how much does it cost?"), ctx))   # aniq inglizcha savol — inglizcha javob mumkin
-    assert "Packages and pricing" in cora.bot.sent[-1][1]
+    assert "<b>Price</b>" in cora.bot.sent[-1][1]

@@ -2,7 +2,8 @@
 
 Tamoyillar (tizimning mavjud qoidalariga mos):
   * Javob FAQAT bilim bazasidan (cora/bito_kb — rasmiy bito.uz + TZ modullari + BITO API imkoniyatlari) yoki admin bazasidan
-    (narx, muddat, soliq, keys, aksiya, aloqa, texnik FAQ — data/admin_kb.json). Baza bilmasa — hech narsa o'ylab TOPILMAYDI.
+    (muddat, soliq, keys, aksiya, aloqa, texnik FAQ — data/admin_kb.json). Baza bilmasa — hech narsa o'ylab TOPILMAYDI.
+  * NARX AYTILMAYDI: narx har bir biznesga alohida — to'liq auditdan keyin mutaxassis aytadi.
   * Qidiruv tilga bog'liq emas: hamma matn bitta soddalashtirilgan lotin "skelet"iga keltiriladi — kirill/lotin, o'zbekcha kirillda,
     tojikcha lotinda yozilgan matn ham topiladi; qo'shimchalar (складе, omborlar) va 1 harflik imlo xatolari ham.
   * "O'rganish": javob topilmagan savollar (telefon/token yashirilgan, shaxssiz) kb_gaps jadvaliga yig'iladi; menejer /teach bilan
@@ -208,38 +209,6 @@ OFF_TOPIC = {
     "en": "🙂 I answer questions about BITO and business automation. For example: “how much does it cost?”, “does it work offline?”, “how do I control stock?”",
 }
 
-# Admin bazasidagi (data/admin_kb.json) paket yo'nalishlarining standart o'zbekcha matni → boshqa tillardagi tarjimasi.
-# Admin matnni o'zgartirsa — hamma tilda uning matni o'zgarishsiz ko'rsatiladi (eskirgan tarjima chiqmasligi uchun).
-_PKG_NAMES = {"start": "Start", "biznes": {"uz": "Biznes", "ru": "Бизнес", "tj": "Бизнес", "en": "Business"}, "pro": "Pro", "enterprise": "Enterprise"}
-_PKG_DEFAULT_UZ = {
-    "start": "POS + ombor, 1 filial, asosiy o'qitish",
-    "biznes": "+ moliya, CRM, nasiya, 2-3 filial, ma'lumot ko'chirish",
-    "pro": "+ ishlab chiqarish yoki distribyutsiya, KPI, to'liq joriy etish",
-    "enterprise": "To'liq raqamli transformatsiya: barcha modullar, integratsiyalar, jarayonlar auditi, 3 oylik hamrohlik",
-}
-_PKG_TR = {
-    "start": {"ru": "POS + склад, 1 филиал, базовое обучение", "tj": "POS + анбор, 1 филиал, омӯзиши асосӣ",
-              "en": "POS + warehouse, 1 branch, basic training"},
-    "biznes": {"ru": "+ финансы, CRM, рассрочка, 2–3 филиала, перенос данных", "tj": "+ молия, CRM, насия, 2–3 филиал, интиқоли маълумот",
-               "en": "+ finance, CRM, instalments, 2–3 branches, data migration"},
-    "pro": {"ru": "+ производство или дистрибуция, KPI, полное внедрение", "tj": "+ истеҳсолот ё дистрибутсия, KPI, ҷорӣ намудани пурра",
-            "en": "+ production or distribution, KPI, full implementation"},
-    "enterprise": {"ru": "Полная цифровая трансформация: все модули, интеграции, аудит процессов, 3 месяца сопровождения",
-                   "tj": "Трансформатсияи пурраи рақамӣ: ҳамаи модулҳо, интегратсияҳо, аудити равандҳо, 3 моҳ ҳамроҳӣ",
-                   "en": "Full digital transformation: all modules, integrations, process audit, 3 months of accompaniment"},
-}
-_BUDGET_WORD = {"uz": "taxminiy byudjet", "ru": "ориентировочный бюджет", "tj": "бюҷаи тахминӣ", "en": "approximate budget"}
-_PRICE_HEAD = {"uz": "💰 <b>Paketlar va narx</b>", "ru": "💰 <b>Пакеты и цена</b>", "tj": "💰 <b>Пакетҳо ва нарх</b>", "en": "💰 <b>Packages and pricing</b>"}
-_PRICE_NOTE_NOPRICE = {
-    "uz": "Aniq narx biznesingiz hajmi va kerakli modullarga qarab hisoblanadi — mutaxassis demo'da aniq taklif beradi. Avval bepul mini-audit: u qayerda pul yo'qolayotganini ko'rsatadi.",
-    "ru": "Точная цена зависит от размера бизнеса и нужных модулей — специалист даст точное предложение на демо. Сначала бесплатный мини-аудит: он покажет, где теряются деньги.",
-    "tj": "Нархи дақиқ аз ҳаҷми тиҷорат ва модулҳои лозим вобаста аст — мутахассис дар намоиш пешниҳоди дақиқ медиҳад. Аввал аудити хурди ройгон: он нишон медиҳад, ки пул дар куҷо гум мешавад.",
-    "en": "The exact price depends on your business size and the modules you need — a specialist gives an exact offer at the demo. Start with the free mini-audit: it shows where money is leaking.",
-}
-_PRICE_NOTE_PRICE = {
-    "uz": "Yakuniy taklif biznesingizga qarab demo'da tasdiqlanadi.", "ru": "Итоговое предложение подтверждается на демо под ваш бизнес.",
-    "tj": "Пешниҳоди ниҳоӣ дар намоиш мувофиқи тиҷорати шумо тасдиқ мешавад.", "en": "The final offer is confirmed at the demo for your business.",
-}
 _HEADS = {
     "timeline": {"uz": "⏱ <b>Joriy etish muddati</b>", "ru": "⏱ <b>Сроки внедрения</b>", "tj": "⏱ <b>Мӯҳлати ҷорӣ намудан</b>", "en": "⏱ <b>Implementation time</b>"},
     "fiscal": {"uz": "🧾 <b>Soliq va fiskal hisob (Tojikiston)</b>", "ru": "🧾 <b>Налоги и фискальный учёт (Таджикистан)</b>",
@@ -335,38 +304,8 @@ def _b_contacts(kb: AdminKB, lang: str) -> Optional[str]:
     return f"{_HEADS['contacts'][lang]}\n" + "\n".join(lines) if lines else None
 
 
-def _pkg_direction(key: str, admin_uz: str, lang: str) -> str:
-    if lang == "uz" or key not in _PKG_DEFAULT_UZ or (admin_uz or "").strip() != _PKG_DEFAULT_UZ[key]:
-        return _esc(admin_uz)
-    return _PKG_TR[key].get(lang) or _esc(admin_uz)
-
-
-def _b_price(kb: AdminKB, lang: str) -> Optional[str]:
-    """Narx — FAQAT admin bazasidan; narx kiritilmagan bo'lsa — paket yo'nalishi va byudjet diapazoni (TZ ruxsat bergan) + 'aniq narx demo'da'."""
-    dirs = (kb.lookup("direction", lang) or {}).get("packages") or {}
-    if not dirs:
-        return None
-    priced = (kb.lookup("price", lang) or {}).get("packages") or {}
-    lines, any_price = [], False
-    for key, p in dirs.items():
-        nm = _PKG_NAMES.get(key, str(key).capitalize())
-        nm = nm[lang] if isinstance(nm, dict) else nm
-        pr = priced.get(key) or {}
-        price = money.price_text(pr.get("price_usd"), pr.get("price_somoni"), lang)
-        bud = p.get("budget_usd")
-        head = f"• <b>{_esc(nm)}</b>"
-        if price:
-            head += f" — {price}"
-            any_price = True
-        elif isinstance(bud, (list, tuple)) and len(bud) == 2:
-            head += f" — {_BUDGET_WORD[lang]} {money.usd_range(bud[0], bud[1])}"
-        lines.append(f"{head}\n   {_pkg_direction(key, str(p.get('direction') or ''), lang)}")
-    note = (_PRICE_NOTE_PRICE if any_price else _PRICE_NOTE_NOPRICE)[lang]
-    return f"{_PRICE_HEAD[lang]}\n" + "\n".join(lines) + f"\n\n{note}"
-
-
 DYNAMIC: Dict[str, Callable[[AdminKB, str], Optional[str]]] = {
-    "price": _b_price, "timeline": _b_timeline, "fiscal": _b_fiscal, "offline": _b_offline, "cases": _b_cases,
+    "timeline": _b_timeline, "fiscal": _b_fiscal, "offline": _b_offline, "cases": _b_cases,
     "promo": _b_promo, "contacts": _b_contacts,
 }
 

@@ -61,13 +61,13 @@ ENTRIES = [
       "small business, small shop, only what i need, modular, is it suitable for small, start small",
       ("Kichik biznesga mosmi?", "Подходит малому бизнесу?", "Барои тиҷорати хурд?", "Good for small business?"),
       "<b>Kichik biznesga mosmi?</b>\nHa. BITO modulli: faqat kerakli funksiyalarni yoqasiz (masalan, kassa + ombor), biznes o'sgach — moliya, CRM, ishlab chiqarish, distribyutsiyani qo'shasiz.\n"
-      "Paketlar: Start → Biznes → Pro → Enterprise (tafsilot: /ask narx).",
+      "Narx biznesingizga qarab — auditdan keyin mutaxassis aytadi.",
       "<b>Подходит ли малому бизнесу?</b>\nДа. BITO модульный: включаете только нужные функции (например, касса + склад), а по мере роста добавляете финансы, CRM, производство, дистрибуцию.\n"
-      "Пакеты: Start → Бизнес → Pro → Enterprise (подробности: /ask цена).",
+      "Цена — под ваш бизнес, её назовёт специалист после аудита.",
       "<b>Оё барои тиҷорати хурд мувофиқ аст?</b>\nҲа. BITO модулӣ аст: танҳо функсияҳои лозимиро фаъол мекунед (масалан, хазина + анбор) ва бо рушди тиҷорат молия, CRM, истеҳсолот, дистрибутсияро илова мекунед.\n"
-      "Пакетҳо: Start → Бизнес → Pro → Enterprise (тафсилот: /ask нарх).",
+      "Нарх — мувофиқи тиҷорати шумо, баъди аудит мутахассис мегӯяд.",
       "<b>Is it suitable for a small business?</b>\nYes. BITO is modular: you switch on only what you need (for example POS + warehouse) and add finance, CRM, production or distribution as you grow.\n"
-      "Packages: Start → Business → Pro → Enterprise (details: /ask price).",
+      "The price fits your business — a specialist names it after the audit.",
       more=("price", "modules", "who_for"), src="site"),
 
     E("erp_crm", "about",
@@ -360,12 +360,20 @@ ENTRIES = [
       "цена, цены, сколько стоит, какая цена, цена какая, стоимость, тариф, тарифы, пакет, пакеты, сколько будет, бюджет, лицензия, абонентская плата, сколько платить, "
       "нарх, нархҳо, нарх чанд, нархаш чанд, нарх чанд аст, чанд пул, чанд мешавад, тариф, пакет, бюҷа, литсензия, чанд пул лозим, "
       "price, prices, how much, how much does it cost, how much is it, what is the price, cost, pricing, tariff, tariffs, package, packages, budget, license, subscription, fee",
-      ("Narx va paketlar", "Цена и пакеты", "Нарх ва пакетҳо", "Price and packages"),
-      "<b>Narx</b>\n💰 Narxlar hozircha tasdiqlanmagan — o'ylab topmayman. Aniq narxni mutaxassis demo'da hisoblab beradi.",
-      "<b>Цена</b>\n💰 Цены пока не утверждены — выдумывать не буду. Точную цену специалист рассчитает на демо.",
-      "<b>Нарх</b>\n💰 Нархҳо ҳоло тасдиқ нашудаанд — аз худам наменависам. Нархи дақиқро мутахассис дар намоиш ҳисоб мекунад.",
-      "<b>Price</b>\n💰 Prices are not confirmed yet — I will not guess. A specialist will calculate the exact price at the demo.",
-      more=("trial_demo", "modular", "contacts"), dyn="price"),
+      ("Narx", "Цена", "Нарх", "Price"),
+      "<b>Narx</b>\n💰 Narx har bir biznes uchun alohida belgilanadi: qaysi modullar kerakligi, filiallar va xodimlar soniga bog'liq. "
+      "Shuning uchun narxni oldindan aytmaymiz — avval biznesingizni bepul audit qilib o'rganamiz, keyin mutaxassis sizga mos aniq narxni aytadi.\n"
+      "👉 Auditni boshlash: /start · Mutaxassis bilan: «operator»",
+      "<b>Цена</b>\n💰 Цена определяется для каждого бизнеса отдельно: зависит от нужных модулей, количества филиалов и сотрудников. "
+      "Поэтому заранее цену не называем — сначала бесплатно проведём аудит и изучим ваш бизнес, затем специалист назовёт точную цену именно для вас.\n"
+      "👉 Начать аудит: /start · Связаться со специалистом: «оператор»",
+      "<b>Нарх</b>\n💰 Нарх барои ҳар тиҷорат алоҳида муайян карда мешавад: аз модулҳои лозимӣ, шумораи филиалҳо ва кормандон вобаста аст. "
+      "Барои ҳамин нархро пешакӣ намегӯем — аввал тиҷорати шуморо ройгон аудит карда меомӯзем, баъд мутахассис нархи дақиқро барои шумо мегӯяд.\n"
+      "👉 Оғози аудит: /start · Бо мутахассис: «оператор»",
+      "<b>Price</b>\n💰 The price is set individually for each business: it depends on the modules you need and the number of branches and staff. "
+      "So we don't quote prices upfront — first we study your business in a free audit, then a specialist gives you the exact price.\n"
+      "👉 Start the audit: /start · Talk to a specialist: “operator”",
+      more=("trial_demo", "modular", "contacts")),
 
     E("timeline", "admin",
       "qancha vaqtda o'rnatiladi, joriy etish muddati, qancha vaqt oladi, qachon ishga tushadi, o'rnatish, joriy qilish, muddat, qancha kun, "
