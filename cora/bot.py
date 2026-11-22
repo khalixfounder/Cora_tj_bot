@@ -31,7 +31,7 @@ from zoneinfo import ZoneInfo
 from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup,
                       ReplyKeyboardRemove, ReplyParameters, Update)
 from telegram.constants import ChatAction, ParseMode
-from telegram.error import BadRequest, Forbidden, TelegramError
+from telegram.error import BadRequest, Forbidden, NetworkError, TelegramError
 from telegram.ext import (Application, ApplicationHandlerStop, CallbackQueryHandler, ChatMemberHandler, CommandHandler, ContextTypes,
                           MessageHandler, TypeHandler, filters as F)
 from telegram.request import HTTPXRequest
@@ -329,13 +329,20 @@ class CoraBot:
     async def _send(self, bot, chat_id: int, text: str, safe_html: bool = False, plain: bool = False, **kw):
         """Odatda model matni (to_telegram_html bilan tozalanadi). safe_html=True: allaqachon xavfsiz HTML (hisobot).
         plain=True: formatsiz (menejer/mijozning erkin matni)."""
-        if plain:
-            return await bot.send_message(chat_id, text, **kw)
-        body = text if safe_html else to_telegram_html(text)
-        try:
-            return await bot.send_message(chat_id, body, parse_mode=ParseMode.HTML, **kw)
-        except BadRequest:
-            return await bot.send_message(chat_id, re.sub(r"<[^>]+>", "", body), **kw)
+        for attempt in range(3):                       # internet uzilsa (TimedOut, ReadError) — 2 marta qayta urinadi, xabar yo'qolmasin
+            try:
+                if plain:
+                    return await bot.send_message(chat_id, text, **kw)
+                body = text if safe_html else to_telegram_html(text)
+                try:
+                    return await bot.send_message(chat_id, body, parse_mode=ParseMode.HTML, **kw)
+                except BadRequest:
+                    return await bot.send_message(chat_id, re.sub(r"<[^>]+>", "", body), **kw)
+            except NetworkError as e:
+                if isinstance(e, BadRequest) or attempt == 2:
+                    raise
+                log.warning("yuborishda tarmoq xatosi (%s) — qayta urinish %d", type(e).__name__, attempt + 1)
+                await asyncio.sleep(2 * (attempt + 1))
 
     async def _alert_once(self, key: str, text: str, hours: float = 6) -> None:
         if not self.s.manager_chat_id:

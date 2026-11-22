@@ -136,3 +136,49 @@ def test_broadcast_reaches_clients_groups_and_admin_channels(tmp_path):
     run(cora.on_callback(cb("bc:go"), ctx))
     assert sorted(c for c, *_ in cora.bot.copied) == [-8001, -7001, 11]
     assert "1 ta mijozga va 2 ta guruh/kanalga" in cora.bot.sent[-1][1]
+
+
+def test_real_ptb_broadcast_flow_command_message_confirm(tmp_path):
+    """Haqiqiy PTB yo'nalishi: /xabar → keyingi xabar (group -2 ushlagich) e'lon bo'ladi, mijoz oqimiga TUSHMAYDI → «Hammasiga» → nusxa."""
+    from telegram import Bot, Update
+    from cora import crm
+    from cora.bot import CoraBot
+    from cora.knowledge import AdminKB
+    from cora.store import Store
+    from cora.template_brain import TemplateBrain
+    from tests.test_e2e import FakeRequest
+    from tests.test_integrations import settings
+    s = settings(tmp_path, anthropic_key="", mode="template", manager_chat_id=900, manager_user_ids=())
+    st, kb = Store(":memory:"), AdminKB(s.kb_path)
+    for uid in ("11", "12"):
+        st.get_or_create("telegram", uid, "M")
+    cora = CoraBot(s, st, kb, TemplateBrain(s, st, kb), crm=crm.Crm(st, ""))
+    fr = FakeRequest()
+    app = cora.build(bot=Bot("123456:ABC-DEF", request=fr))
+    chat = {"id": 900, "type": "private", "first_name": "Admin"}
+    n = {"i": 0}
+
+    def msg(text):
+        n["i"] += 1
+        m = {"message_id": 100 + n["i"], "date": int(time.time()), "chat": chat, "from": {"id": 900, "is_bot": False, "first_name": "Admin"}, "text": text}
+        if text.startswith("/"):
+            m["entities"] = [{"type": "bot_command", "offset": 0, "length": len(text.split()[0])}]
+        return {"update_id": n["i"], "message": m}
+
+    async def go():
+        await app.initialize()
+        for u in (msg("/xabar"), msg("Hurmatli mijozlar, ertaga aksiya!")):
+            await app.process_update(Update.de_json(u, app.bot))
+        sent = fr.sent()
+        assert "E'lonni hozir" in sent[-2]["text"] and "Qabul qiluvchilar" in sent[-1]["text"]
+        assert "bc:go" in json.dumps(sent[-1]["reply_markup"]) if isinstance(sent[-1]["reply_markup"], dict) else "bc:go" in str(sent[-1]["reply_markup"])
+        assert not st.history(st.get_or_create("telegram", "900")["conv"]["id"])         # e'lon admin sinov suhbatiga yozilmadi
+        n["i"] += 1
+        cbq = {"update_id": n["i"], "callback_query": {"id": "q1", "from": {"id": 900, "is_bot": False, "first_name": "Admin"}, "chat_instance": "x",
+                                                       "data": "bc:go", "message": {"message_id": 999, "date": int(time.time()), "chat": chat, "text": "p"}}}
+        await app.process_update(Update.de_json(cbq, app.bot))
+        copies = [p for name, p in fr.calls if name == "copyMessage"]
+        assert sorted(int(p["chat_id"]) for p in copies) == [11, 12] and all(int(p["message_id"]) == 102 for p in copies)
+        assert "2 ta mijozga" in fr.sent()[-1]["text"]
+        await app.shutdown()
+    run(go())

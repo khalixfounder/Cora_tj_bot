@@ -98,7 +98,9 @@ def test_question_detection_keeps_audit_answers_out():
 CORPUS = [
     ("narxi qancha?", "price"), ("BITO qancha turadi", "price"), ("сколько стоит?", "price"), ("нарх чанд аст?", "price"),
     ("how much does it cost?", "price"), ("narkh chand ast", "price"), ("Bito ning narxlari qanaqa?", "price"), ("skolko stoit bito", "price"),
-    ("BITO nima?", "about"), ("что такое BITO?", "about"), ("BITO чист?", "about"), ("what is bito?", "about"), ("bito haqida ma'lumot bering", "about"),
+    ("BITO nima?", "about"), ("bito haqida to'liq ma'lumot", "about"), ("расскажите подробно о bito", "about"),
+    ("bito egasi kim?", "company"), ("кто основатель бито?", "company"), ("who owns bito?", "company"), ("соҳиби бито кист?", "company"),
+    ("что такое BITO?", "about"), ("BITO чист?", "about"), ("what is bito?", "about"), ("bito haqida ma'lumot bering", "about"),
     ("internet bo'lmasa ishlaydimi?", "offline"), ("без интернета работает?", "offline"), ("бе интернет кор мекунад?", "offline"), ("does it work offline?", "offline"),
     ("tojik tilida bormi?", "languages"), ("есть на таджикском языке?", "languages"), ("ба забони тоҷикӣ ҳаст?", "languages"),
     ("telefonda ishlaydimi?", "platforms"), ("есть мобильное приложение?", "platforms"), ("iphone uchun ilova bormi?", "platforms"),

@@ -112,6 +112,7 @@ BRAND = {w for w in skeleton("bito бито cora кора bot бот").split()} 
 _WEAK_RAW = ("nima nimaga nega qanday qanaqa qancha necha qaysi bormi bor mumkinmi mumkin ishlaydimi ishlaydi ishlay ishlash ishlatsa ishlatish kerak kerakmi "
              "boladimi bo'ladimi bo'ladi bo'lsa qilish qilaman qilay qilinadi qilsa qilsam qilamiz haqida ma'lumot ayting aytib bering ber beradi beriladi "
              "nimalar foydalanadi foydalanish foydalansa foydalanuvchi ishlatadi uchunmi qanaqasiga "
+             "to'liq toliq batafsil umumiy hammasi barchasi полностью полную подробно подробнее всё общая пурра муфассал ҳама full fully complete detailed general everything "
              "kim mos mosmi keladimi to'g'ri vaqt vaqtda vaqti qayerda qaerda qachon kimga где когда куда куҷо кучо кай where when ketdi ketyapti ketadi ketmoqda bo'ldi bo'lyapti ko'payib ko'paydi "
              "что как какой какая какие какое сколько есть можно работает работать работают нужно надо делать сделать хочу расскажите про подходит подойдёт "
              "кто время времени ты вы "
@@ -178,6 +179,12 @@ SRC_LINE = {
     "ru": "ℹ️ <i>Источник: официальный сайт bito.uz. Условия для Таджикистана уточнит специалист.</i>",
     "tj": "ℹ️ <i>Манбаъ: сайти расмии bito.uz. Шартҳо барои Тоҷикистонро мутахассис аниқ мекунад.</i>",
     "en": "ℹ️ <i>Source: the official site bito.uz. A specialist will confirm the terms for Tajikistan.</i>",
+}
+PRESS_LINE = {
+    "uz": "ℹ️ <i>Manbalar: rasmiy sayt bito.uz, ICT Week va The Tech nashri (asoschi bilan intervyu, 2026).</i>",
+    "ru": "ℹ️ <i>Источники: официальный сайт bito.uz, ICT Week и издание The Tech (интервью с основателем, 2026).</i>",
+    "tj": "ℹ️ <i>Манбаъҳо: сайти расмии bito.uz, ICT Week ва нашрияи The Tech (мусоҳиба бо асосгузор, 2026).</i>",
+    "en": "ℹ️ <i>Sources: the official site bito.uz, ICT Week and The Tech (interview with the founder, 2026).</i>",
 }
 CLARIFY = {"uz": "Qaysi mavzu haqida so'rayapsiz? 👇", "ru": "О какой теме вы спрашиваете? 👇",
            "tj": "Дар бораи кадом мавзӯъ мепурсед? 👇", "en": "Which topic do you mean? 👇"}
@@ -529,6 +536,8 @@ class QA:
         text = body or e.text.get(lang) or e.text["uz"]
         if e.src == "site" and not body:
             text += "\n\n" + SRC_LINE[lang]
+        elif e.src == "press":
+            text += "\n\n" + PRESS_LINE[lang]
         more = tuple((m, self._by_id[m].title.get(lang) or self._by_id[m].title["uz"]) for m in e.more if m in self._by_id)[:3]
         return Answer("answer", e.id, text, more, score)
 

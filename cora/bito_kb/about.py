@@ -14,15 +14,72 @@ ENTRIES = [
       "бито чист, бито чи аст, дар бораи бито, дар бораи система, "
       "what is bito, about bito, tell me about bito, what does bito do, bito erp",
       ("BITO nima?", "Что такое BITO?", "BITO чист?", "What is BITO?"),
-      "<b>BITO</b> — biznesni to'liq avtomatlashtiruvchi ERP tizimi: savdo, ombor, xarid, moliya, ishlab chiqarish, CRM, xodimlar va tahlil — bitta joyda. "
-      "Veb va mobil: telefon, kompyuter yoki planshetdan ishlaydi.\n🤝 Tojikistonda BITO'ni BITO Tajikistan jamoasi joriy etadi.",
-      "<b>BITO</b> — ERP-система для полной автоматизации бизнеса: продажи, склад, закупки, финансы, производство, CRM, сотрудники и аналитика — в одном месте. "
-      "Веб и мобильное приложение: работает с телефона, компьютера или планшета.\n🤝 В Таджикистане BITO внедряет команда BITO Tajikistan.",
-      "<b>BITO</b> — системаи ERP барои автоматикунонии пурраи тиҷорат: фурӯш, анбор, харид, молия, истеҳсолот, CRM, кормандон ва таҳлил — дар як ҷо. "
-      "Барномаи веб ва мобилӣ: аз телефон, компютер ё планшет кор мекунад.\n🤝 Дар Тоҷикистон BITO-ро дастаи BITO Tajikistan ҷорӣ мекунад.",
-      "<b>BITO</b> is an ERP system that fully automates a business: sales, warehouse, purchasing, finance, production, CRM, staff and analytics in one place. "
-      "Web and mobile: it works from a phone, computer or tablet.\n🤝 In Tajikistan BITO is implemented by the BITO Tajikistan team.",
-      more=("modules", "who_for", "price"), src="site"),
+      "<b>BITO</b> — biznesni to'liq avtomatlashtiradigan ERP tizimi va ekotizim (ERP, to'lovlar, AI).\n\n"
+      "🧩 <b>Nimalarni qamraydi:</b> kassa (POS), ombor, xarid, savdo va CRM, narx va chegirmalar, moliya (foyda-zarar, cash-flow), ishlab chiqarish, "
+      "distribyutsiya, restoran, xodimlar va KPI, tahlil va hisobotlar, marketing (SMS, keshbek), integratsiyalar (API).\n"
+      "🏪 <b>Kimlar uchun:</b> chakana va ulgurji savdo, distribyutsiya, ishlab chiqarish, kafe-restoran, xizmat ko'rsatish.\n"
+      "📱 <b>Qanday ishlaydi:</b> veb va mobil — telefon, kompyuter, planshet; onlayn va oflayn.\n"
+      "🏢 <b>Kompaniya:</b> Toshkentda yaratilgan, asoschisi — Uchqun Tulavov; O'zbekiston, Qozog'iston va Tojikistonda ishlaydi. Tojikistonda — BITO Tajikistan jamoasi.\n"
+      "👉 Narx biznesingizga qarab — bepul auditdan keyin mutaxassis aytadi (/start).",
+      "<b>BITO</b> — ERP-система и экосистема для полной автоматизации бизнеса (ERP, платежи, AI).\n\n"
+      "🧩 <b>Что охватывает:</b> касса (POS), склад, закупки, продажи и CRM, цены и скидки, финансы (прибыль и убытки, cash-flow), производство, "
+      "дистрибуция, ресторан, сотрудники и KPI, аналитика и отчёты, маркетинг (SMS, кешбэк), интеграции (API).\n"
+      "🏪 <b>Для кого:</b> розничная и оптовая торговля, дистрибуция, производство, кафе и рестораны, услуги.\n"
+      "📱 <b>Как работает:</b> веб и мобильное приложение — телефон, компьютер, планшет; онлайн и офлайн.\n"
+      "🏢 <b>Компания:</b> создана в Ташкенте, основатель — Учкун Тулавов; работает в Узбекистане, Казахстане и Таджикистане. В Таджикистане — команда BITO Tajikistan.\n"
+      "👉 Цена — под ваш бизнес, её назовёт специалист после бесплатного аудита (/start).",
+      "<b>BITO</b> — системаи ERP ва экосистема барои автоматикунонии пурраи тиҷорат (ERP, пардохтҳо, AI).\n\n"
+      "🧩 <b>Чиро фаро мегирад:</b> хазина (POS), анбор, харид, фурӯш ва CRM, нарх ва тахфифҳо, молия (фоида ва зиён, cash-flow), истеҳсолот, "
+      "дистрибутсия, тарабхона, кормандон ва KPI, таҳлил ва ҳисоботҳо, маркетинг (SMS, кешбэк), интегратсияҳо (API).\n"
+      "🏪 <b>Барои кӣ:</b> савдои чаканаву яклухт, дистрибутсия, истеҳсолот, қаҳвахонаву тарабхона, хизматрасонӣ.\n"
+      "📱 <b>Чӣ тавр кор мекунад:</b> веб ва мобилӣ — телефон, компютер, планшет; онлайн ва офлайн.\n"
+      "🏢 <b>Ширкат:</b> дар Тошканд сохта шудааст, асосгузор — Учқун Тулавов; дар Ӯзбекистон, Қазоқистон ва Тоҷикистон кор мекунад. Дар Тоҷикистон — дастаи BITO Tajikistan.\n"
+      "👉 Нарх мувофиқи тиҷорати шумо — баъди аудити ройгон мутахассис мегӯяд (/start).",
+      "<b>BITO</b> is an ERP system and ecosystem that fully automates a business (ERP, payments, AI).\n\n"
+      "🧩 <b>What it covers:</b> POS, warehouse, purchasing, sales and CRM, pricing and discounts, finance (P&amp;L, cash flow), production, "
+      "distribution, restaurant, staff and KPI, analytics and reports, marketing (SMS, cashback), integrations (API).\n"
+      "🏪 <b>Who it's for:</b> retail and wholesale, distribution, manufacturing, cafes and restaurants, services.\n"
+      "📱 <b>How it works:</b> web and mobile — phone, computer, tablet; online and offline.\n"
+      "🏢 <b>Company:</b> founded in Tashkent, founder — Uchkun Tulavov; works in Uzbekistan, Kazakhstan and Tajikistan. In Tajikistan — the BITO Tajikistan team.\n"
+      "👉 The price fits your business — a specialist names it after the free audit (/start).",
+      more=("company", "modules", "trial_demo"), src="site"),
+
+    E("company", "about",
+      "bito egasi, bito egalari, bito asoschisi, asoschisi kim, kim yaratgan, kim ochgan, bito kompaniyasi, bito qaysi davlatniki, bito qayerniki, bito tarixi, "
+      "uchqun tulavov, tulavov, bito direktori, bito investorlari, bito academy, "
+      "владелец бито, владельцы, основатель, кто создал, кто основал, чья компания, компания бито, история бито, откуда бито, директор, инвесторы, "
+      "соҳиби бито, соҳибони бито, асосгузор, кӣ сохтааст, ширкати бито, таърихи бито, аз куҷост, "
+      "who owns bito, owner, owners, founder of bito, founder, who created bito, bito company, bito history, where is bito from, ceo, investors",
+      ("BITO kompaniyasi va asoschisi", "Компания и основатель", "Ширкат ва асосгузор", "Company and founder"),
+      "<b>BITO kompaniyasi</b>\n🏢 BITO — Toshkentda (O'zbekiston) yaratilgan biznesni avtomatlashtirish ekotizimi: ERP, to'lov (FinTech) va AI yo'nalishlari.\n"
+      "👤 Asoschisi va bosh direktori (Founder &amp; CEO) — <b>Uchqun Tulavov</b>.\n"
+      "📅 Birinchi versiya 2019-yilda chiqqan; bulutli (SaaS) «Bito 2.0» — 2023-yil dekabrdan.\n"
+      "📈 Kompaniya ma'lumotiga ko'ra 2 000 dan ortiq kompaniya va 14 000 foydalanuvchi ishlatadi (saytda — 2 500+ biznes).\n"
+      "🤝 Investorlar: Aloqa Ventures, IT Park Ventures, MOST Ventures; Startup Garage va Plug and Play akseleratorlarida qatnashgan.\n"
+      "🎓 Xodimlar va hamkorlarni o'qitish uchun «Bito Academy» bor.\n"
+      "🌍 O'zbekiston, Qozog'iston va Tojikistonda ishlaydi; Tojikistonda joriy etishni BITO Tajikistan jamoasi amalga oshiradi.",
+      "<b>Компания BITO</b>\n🏢 BITO — экосистема автоматизации бизнеса, созданная в Ташкенте (Узбекистан): ERP, платёжные (FinTech) и AI-направления.\n"
+      "👤 Основатель и генеральный директор (Founder &amp; CEO) — <b>Учкун Тулавов</b>.\n"
+      "📅 Первая версия вышла в 2019 году; облачная (SaaS) «Bito 2.0» — с декабря 2023 года.\n"
+      "📈 По данным компании, ею пользуются более 2 000 компаний и 14 000 пользователей (на сайте — 2 500+ бизнесов).\n"
+      "🤝 Инвесторы: Aloqa Ventures, IT Park Ventures, MOST Ventures; участвовала в акселераторах Startup Garage и Plug and Play.\n"
+      "🎓 Для обучения сотрудников и партнёров есть «Bito Academy».\n"
+      "🌍 Работает в Узбекистане, Казахстане и Таджикистане; в Таджикистане внедрение выполняет команда BITO Tajikistan.",
+      "<b>Ширкати BITO</b>\n🏢 BITO — экосистемаи автоматикунонии тиҷорат, ки дар Тошканд (Ӯзбекистон) сохта шудааст: самтҳои ERP, пардохт (FinTech) ва AI.\n"
+      "👤 Асосгузор ва директори генералӣ (Founder &amp; CEO) — <b>Учқун Тулавов</b>.\n"
+      "📅 Версияи аввал соли 2019 баромад; «Bito 2.0»-и абрӣ (SaaS) — аз декабри соли 2023.\n"
+      "📈 Ба гуфтаи ширкат, зиёда аз 2 000 ширкат ва 14 000 корбар истифода мебаранд (дар сайт — 2 500+ тиҷорат).\n"
+      "🤝 Сармоягузорон: Aloqa Ventures, IT Park Ventures, MOST Ventures; дар акселераторҳои Startup Garage ва Plug and Play иштирок кардааст.\n"
+      "🎓 Барои омӯзиши кормандон ва шарикон «Bito Academy» ҳаст.\n"
+      "🌍 Дар Ӯзбекистон, Қазоқистон ва Тоҷикистон кор мекунад; дар Тоҷикистон ҷорӣ намуданро дастаи BITO Tajikistan иҷро мекунад.",
+      "<b>BITO the company</b>\n🏢 BITO is a business-automation ecosystem founded in Tashkent (Uzbekistan): ERP, payments (FinTech) and AI.\n"
+      "👤 Founder &amp; CEO — <b>Uchkun Tulavov</b>.\n"
+      "📅 First version released in 2019; the cloud (SaaS) “Bito 2.0” since December 2023.\n"
+      "📈 According to the company, more than 2 000 companies and 14 000 users use it (the site says 2 500+ businesses).\n"
+      "🤝 Investors: Aloqa Ventures, IT Park Ventures, MOST Ventures; it took part in the Startup Garage and Plug and Play accelerators.\n"
+      "🎓 “Bito Academy” trains staff and partners.\n"
+      "🌍 Works in Uzbekistan, Kazakhstan and Tajikistan; in Tajikistan implementation is done by the BITO Tajikistan team.",
+      more=("about", "scale", "where"), src="press"),
 
     E("who_for", "about",
       "kimlar uchun, kimga mos, qaysi biznes uchun, kim foydalanadi, qaysi sohalar, qaysi turdagi biznes, biznes turlari, soha, "
