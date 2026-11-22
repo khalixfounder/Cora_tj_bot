@@ -41,8 +41,11 @@ def wants_operator(text: str) -> bool:
 
 
 def is_abusive(text: str) -> bool:
-    t = (text or "").lower()
-    return any(w in t for w in ABUSE)
+    """Butun SO'Z bo'yicha (matn ichidagi bo'lak emas): "qurilish mollari", "молия" haqorat EMAS; uzun ildizlar qo'shimchasi bilan ham ("ahmoqsan")."""
+    for tok in re.findall(r"[\w']+", (text or "").lower()):
+        if tok in ABUSE or any(len(w) >= 4 and tok.startswith(w) for w in ABUSE):
+            return True
+    return False
 
 
 def looks_like_injection(text: str) -> bool:

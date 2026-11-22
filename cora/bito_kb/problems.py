@@ -197,20 +197,20 @@ ENTRIES = [
       more=("h_reconciliation", "m_purchasing")),
 
     E("p_expiry", "problem",
-      "yaroqlilik muddati, muddati o'tgan tovar, brak, nuqsonli tovar, dori muddati, srok, muddati o'tgan dori, buzilgan tovar, "
+      "yaroqlilik muddati, muddati o'tgan tovar, brak, nuqsonli tovar, srok, buzilgan tovar, "
       "просроченный товар, срок годности, просрочка, брак, бракованный товар, списание просрочки, "
       "мӯҳлати истифода, моли мӯҳлаташ гузашта, мол нуқсондор, брак, "
       "expiry date, expired goods, defective goods, shelf life, write off expired, damaged goods",
       ("Muddati o'tgan / brak", "Просрочка и брак", "Мӯҳлатгузашта ва брак", "Expired and defective"),
       "<b>Muddati o'tgan va nuqsonli tovar</b>\n✅ BITO'da: hujjatlarda partiya va yaroqlilik muddati ko'rsatiladi; nuqsonli tovarni brak omboriga ko'chirish yoki yo'q qilish — ikkalasi ham sabab bilan hisobdan chiqarish orqali rasmiylashadi; markirovka kodlari bilan kuzatish mumkin.\n"
-      "📌 Modul: Ombor (+ markirovka). 🏪 Dorixona va oziq-ovqat uchun muhim.",
+      "📌 Modul: Ombor (+ markirovka). 🏪 Oziq-ovqat savdosi uchun muhim.",
       "<b>Просроченный и бракованный товар</b>\n✅ В BITO: в документах указываются партия и срок годности; брак можно переместить на склад брака или утилизировать — оба варианта оформляются списанием с причиной; возможен учёт по кодам маркировки.\n"
-      "📌 Модуль: Склад (+ маркировка). 🏪 Важно для аптек и продуктов.",
+      "📌 Модуль: Склад (+ маркировка). 🏪 Важно для продуктовой торговли.",
       "<b>Моли мӯҳлатгузашта ва нуқсондор</b>\n✅ Дар BITO: дар ҳуҷҷатҳо партия ва мӯҳлати истифода нишон дода мешавад; моли нуқсондорро ба анбори брак интиқол додан ё нобуд кардан мумкин аст — ҳарду бо хориҷ аз ҳисоб бо сабаб расмӣ мешаванд; пайгирӣ бо рамзҳои маркировка имконпазир аст.\n"
-      "📌 Модул: Анбор (+ маркировка). 🏪 Барои дорухона ва хӯрокворӣ муҳим аст.",
+      "📌 Модул: Анбор (+ маркировка). 🏪 Барои савдои хӯрокворӣ муҳим аст.",
       "<b>Expired and defective goods</b>\n✅ In BITO: documents carry the batch and expiry date; defective goods can be moved to a defect warehouse or disposed of — both are recorded as write-offs with a reason; tracking by marking codes is possible.\n"
-      "📌 Module: Warehouse (+ marking). 🏪 Important for pharmacies and food.",
-      more=("h_writeoff", "m_marking", "sector_pharmacy")),
+      "📌 Module: Warehouse (+ marking). 🏪 Important for food retail.",
+      more=("h_writeoff", "m_marking", "sector_grocery")),
 
     E("p_manual", "problem",
       "qo'lda kiritish, hisobotlar kechikadi, excelda xato, hisobot tayyorlash ko'p vaqt oladi, hamma narsani qo'lda, avtomatlashtirish, hisob qo'lda, "

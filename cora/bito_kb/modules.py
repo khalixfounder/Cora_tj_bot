@@ -34,13 +34,13 @@ ENTRIES = [
       "pos, cash register, cashier, shift, receipt, point of sale, checkout, till, pos module",
       ("Kassa (POS)", "Касса (POS)", "Хазина (POS)", "POS / Cashier"),
       "<b>Kassa (POS)</b>\nKassa smenalari, to'lov turlari, chek, qaytarish, nasiya (bo'lib to'lash) va kassir reytingi. Telefon, kompyuter yoki planshetdan ishlaydi.\n"
-      "✅ Yopadi: kassada o'g'irlik, smena oxirida pul to'g'ri kelmasligi, daftarda qolgan nasiya.\n🏪 Mos: do'kon, market, dorixona, kafe.",
+      "✅ Yopadi: kassada o'g'irlik, smena oxirida pul to'g'ri kelmasligi, daftarda qolgan nasiya.\n🏪 Mos: do'kon, market, kafe.",
       "<b>Касса (POS)</b>\nКассовые смены, виды оплаты, чек, возвраты, рассрочка и рейтинг кассиров. Работает с телефона, компьютера или планшета.\n"
-      "✅ Закрывает: кражи на кассе, расхождение денег в конце смены, долги «в тетради».\n🏪 Подходит: магазин, маркет, аптека, кафе.",
+      "✅ Закрывает: кражи на кассе, расхождение денег в конце смены, долги «в тетради».\n🏪 Подходит: магазин, маркет, кафе.",
       "<b>Хазина (POS)</b>\nМубодилаҳои хазина, намудҳои пардохт, чек, баргардонӣ, насия (пардохти қисмӣ) ва рейтинги хазинадор. Аз телефон, компютер ё планшет кор мекунад.\n"
-      "✅ Бартараф мекунад: дуздӣ дар хазина, нобаробарии пул дар охири мубодила, насияи дар дафтар монда.\n🏪 Мувофиқ аст: мағоза, маркет, дорухона, қаҳвахона.",
+      "✅ Бартараф мекунад: дуздӣ дар хазина, нобаробарии пул дар охири мубодила, насияи дар дафтар монда.\n🏪 Мувофиқ аст: мағоза, маркет, қаҳвахона.",
       "<b>POS / Cashier</b>\nCash shifts, payment types, receipts, refunds, instalments and cashier rating. Works from a phone, computer or tablet.\n"
-      "✅ Closes: theft at the till, cash that does not match at shift end, debts kept in a notebook.\n🏪 Fits: shop, market, pharmacy, cafe.",
+      "✅ Closes: theft at the till, cash that does not match at shift end, debts kept in a notebook.\n🏪 Fits: shop, market, cafe.",
       more=("p_cashier", "installments", "hardware")),
 
     E("m_warehouse", "module",

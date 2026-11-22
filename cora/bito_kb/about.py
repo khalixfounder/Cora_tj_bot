@@ -31,18 +31,28 @@ ENTRIES = [
       "who is it for, which businesses, what industries, who uses bito, suitable for, business types",
       ("Kimlar uchun?", "Для кого?", "Барои кӣ?", "Who is it for?"),
       "<b>Kimlar uchun?</b>\nBITO chakana va onlayn savdo, nasiya (bo'lib to'lash) savdosi, ulgurji va distribyutsiya hamda ishlab chiqarish uchun mo'ljallangan.\n"
-      "Audit quyidagi sohalar uchun sozlangan: oziq-ovqat do'koni, dorixona, qurilish mollari, kiyim-poyabzal, ulgurji/distribyutor, ishlab chiqarish, kafe/restoran, xizmat ko'rsatish.\n"
+      "Audit quyidagi sohalar uchun sozlangan: oziq-ovqat do'koni, qurilish mollari, kiyim-poyabzal, ulgurji/distribyutor, ishlab chiqarish, kafe/restoran, xizmat ko'rsatish.\n"
       "👉 Sohangizni yozing — qaysi modullar mos kelishini aytaman.",
       "<b>Для кого?</b>\nBITO рассчитан на розничную и онлайн-торговлю, продажи в рассрочку, опт и дистрибуцию, а также производство.\n"
-      "Аудит настроен для сфер: продуктовый магазин, аптека, стройматериалы, одежда и обувь, опт/дистрибуция, производство, кафе/ресторан, услуги.\n"
+      "Аудит настроен для сфер: продуктовый магазин, стройматериалы, одежда и обувь, опт/дистрибуция, производство, кафе/ресторан, услуги.\n"
       "👉 Напишите вашу сферу — подскажу, какие модули подойдут.",
       "<b>Барои кӣ?</b>\nBITO барои савдои чаканаву онлайн, фурӯш бо насия (пардохти қисмӣ), яклухтфурӯшӣ ва дистрибутсия ҳамчунин истеҳсолот пешбинӣ шудааст.\n"
-      "Аудит барои соҳаҳои зерин танзим шудааст: мағозаи хӯрокворӣ, дорухона, молҳои сохтмонӣ, либос ва пойафзол, яклухтфурӯшӣ/дистрибутор, истеҳсолот, қаҳвахона/тарабхона, хизматрасонӣ.\n"
+      "Аудит барои соҳаҳои зерин танзим шудааст: мағозаи хӯрокворӣ, молҳои сохтмонӣ, либос ва пойафзол, яклухтфурӯшӣ/дистрибутор, истеҳсолот, қаҳвахона/тарабхона, хизматрасонӣ.\n"
       "👉 Соҳаатонро нависед — мегӯям, кадом модулҳо мувофиқанд.",
       "<b>Who is it for?</b>\nBITO is built for retail and online trade, instalment sales, wholesale and distribution, and manufacturing.\n"
-      "The audit is tuned for: grocery shop, pharmacy, building materials, clothing and shoes, wholesale/distribution, production, cafe/restaurant, services.\n"
+      "The audit is tuned for: grocery shop, building materials, clothing and shoes, wholesale/distribution, production, cafe/restaurant, services.\n"
       "👉 Tell me your line of business and I will suggest the modules that fit.",
       more=("modular", "modules", "trial_demo"), src="site"),
+
+    E("no_pharmacy", "about",
+      "dorixona, apteka, dorixona uchun, apteka uchun, dorixonam bor, dori, dorilar, аптека, для аптеки, аптеку, лекарства, дорухона, дорихона, барои дорухона, дору, "
+      "pharmacy, drugstore, for a pharmacy",
+      ("Dorixona / apteka", "Аптека", "Дорухона", "Pharmacy"),
+      "<b>Dorixona / apteka</b>\nBITO dorixona va aptekalar bilan ishlamaydi — bu soha uchun mo'ljallanmagan. Savdo, ombor, ishlab chiqarish yoki boshqa biznesingiz bo'lsa — bemalol so'rang 🙂",
+      "<b>Аптека</b>\nBITO не работает с аптеками — система не предназначена для этой сферы. Если у вас торговля, склад, производство или другой бизнес — спрашивайте 🙂",
+      "<b>Дорухона</b>\nBITO бо дорухонаҳо кор намекунад — система барои ин соҳа пешбинӣ нашудааст. Агар савдо, анбор, истеҳсолот ё тиҷорати дигар дошта бошед — бемалол пурсед 🙂",
+      "<b>Pharmacy</b>\nBITO does not work with pharmacies — it is not designed for this sector. If you run trade, a warehouse, production or another business, just ask 🙂",
+      more=("who_for", "modules")),
 
     E("modular", "about",
       "kichik biznes, kichik biznesga mosmi, kichik do'kon, faqat kerakli, modulli, bitta modul, faqat kassa, faqat ombor, "

@@ -115,7 +115,7 @@ def test_free_text_and_number_inputs_are_understood(tmp_path):
     cid = d["conv"]["id"]
     say(tb, cid, "hi")
     say(tb, cid, "  Aziza  ")
-    say(tb, cid, "dorixona")                                            # tugmasiz, so'z bilan
+    say(tb, cid, "qurilish mollari")                                    # tugmasiz, so'z bilan
     say(tb, cid, "Xo'jand")
     say(tb, cid, "3 ta filial")                                         # filial soni
     say(tb, cid, "Excel")
@@ -123,7 +123,7 @@ def test_free_text_and_number_inputs_are_understood(tmp_path):
     r = say(tb, cid, "1500")                                            # summa
     assert "15 000" in r.text                                           # 1 500 → "500–2 000" diapazon (o'rtasi 1 250) × 12
     sl = st.conv(cid)["slots"]
-    assert (sl["name"], sl["sector"], sl["city"], sl["branches"]) == ("Aziza", "pharmacy", "Xo'jand", 2)
+    assert (sl["name"], sl["sector"], sl["city"], sl["branches"]) == ("Aziza", "construction", "Xo'jand", 2)
     assert sl["pains"] == ["stock_theft", "credit"] and (sl["loss_month_low"], sl["loss_month_high"]) == (500, 2000)
 
 

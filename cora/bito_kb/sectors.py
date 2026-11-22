@@ -19,13 +19,6 @@ _TPL = {
 
 # key: (icon, (uz, ru, tj, en) nomi, (uz, ru, tj, en) muhim jihat, tetik so'zlar, "yana" tugmalari)
 SECTORS: Dict[str, Tuple[str, Tuple[str, str, str, str], Tuple[str, str, str, str], str, Tuple[str, ...]]] = {
-    "pharmacy": ("💊", ("Dorixona", "Аптека", "Дорухона", "Pharmacy"),
-                 ("Dorixona uchun muhim: partiya va yaroqlilik muddati, brak va hisobdan chiqarish sababi, markirovka kodlari, kassa nazorati.",
-                  "Для аптеки важно: партии и сроки годности, брак и причины списания, коды маркировки, контроль кассы.",
-                  "Барои дорухона муҳим: партия ва мӯҳлати истифода, брак ва сабаби хориҷ аз ҳисоб, рамзҳои маркировка, назорати хазина.",
-                  "Key for a pharmacy: batches and expiry dates, defects and write-off reasons, marking codes, cash control."),
-                 "dorixona, apteka, dorixonam, dori, dori-darmon, аптека, аптеки, лекарства, дорухона, дорихона, дору, pharmacy, drugstore, medicines",
-                 ("p_expiry", "m_warehouse", "m_pos")),
     "grocery": ("🛒", ("Oziq-ovqat do'koni / minimarket", "Продуктовый магазин / минимаркет", "Мағозаи хӯрокворӣ / минимаркет", "Grocery / minimarket"),
                 ("Muhim: kassa smenalari va kassir nazorati, real vaqtdagi qoldiq, muddati o'tgan tovarni hisobdan chiqarish.",
                  "Важно: кассовые смены и контроль кассиров, остатки в реальном времени, списание просрочки.",

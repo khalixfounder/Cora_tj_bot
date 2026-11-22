@@ -1,4 +1,4 @@
-"""Valyuta har doim summa OLDIDA ($ dollar, "Somoni" somoni) — hamma ko'rsatish joyida; BITO dorixonaga mos emas — sektorlardan olib tashlangan."""
+"""Valyuta har doim summa OLDIDA ($ dollar, "Somoni" somoni) — hamma ko'rsatish joyida; BITO dorixona/aptekalar bilan ishlamaydi — hamma joydan olib tashlangan."""
 import re
 import time
 from types import SimpleNamespace as NS
@@ -170,33 +170,47 @@ def test_llm_reply_and_buttons_are_normalized_even_if_the_model_breaks_the_rule(
     assert ctx.user_data["opts"] == ["$500–1 500", "$1 500–3 000"]                 # bosilganda javob sifatida ham shu yoziladi
 
 
-# ======================================================================= apteka (dorixona) sektori QOLADI
-def test_pharmacy_stays_in_the_sector_list_and_the_knowledge_base():
-    assert "pharmacy" in [k for k, _ in OPT["sector"]] and "pharmacy" in SECTOR_WORDS and "pharmacy" in SECTORS and "pharmacy" in SECTOR_EXTRA_MODULES
-    labels = {lg: lab[lg] for k, lab in OPT["sector"] if k == "pharmacy" for lg in ("uz", "ru", "tj", "en")}
-    assert labels == {"uz": "💊 Apteka", "ru": "💊 Аптека", "tj": "💊 Дорухона", "en": "💊 Pharmacy"}
-    assert "apteka" in MODULES["pos"]["fit"].lower() and "pharmacy" in analytics.SECTOR_LABEL
+# ======================================================================= BITO dorixona/aptekalar bilan ishlamaydi — hamma joydan olib tashlangan
+def test_pharmacy_is_removed_everywhere():
+    assert "pharmacy" not in [k for k, _ in OPT["sector"]] and "pharmacy" not in SECTOR_WORDS
+    assert "pharmacy" not in SECTORS and "pharmacy" not in SECTOR_EXTRA_MODULES and "pharmacy" not in analytics.SECTOR_LABEL
+    labels = " ".join(lab[lg] for _, lab in OPT["sector"] for lg in ("uz", "ru", "tj", "en")).lower()
+    assert not any(w in labels for w in ("apteka", "аптека", "дорухона", "pharmacy"))
+    assert "apteka" not in MODULES["pos"]["fit"].lower()
     save = next(t for t in TOOLS if t["name"] == "save_profile")
-    assert "pharmacy" in save["input_schema"]["properties"]["sector"]["enum"]
-    assert len(OPT["sector"]) == 9 and OPT["sector"][-1][0] == "other"
+    assert "pharmacy" not in save["input_schema"]["properties"]["sector"]["enum"]
+    assert len(OPT["sector"]) == 8 and OPT["sector"][-1][0] == "other"
+    from cora.bito_kb import ENTRIES
+    assert "sector_pharmacy" not in {e.id for e in ENTRIES}
+    for e in ENTRIES:                                                                  # faqat "BITO dorixonalar bilan ishlamaydi" javobi
+        if e.id != "no_pharmacy":
+            blob = " ".join(e.text.values()).lower()
+            assert not any(w in blob for w in ("dorixona", "аптек", "дорухона", "pharmac")), e.id
 
 
-@pytest.mark.parametrize("word", ["dorixona", "apteka", "аптека", "дорухона", "pharmacy"])
-def test_pharmacy_words_typed_by_a_client_map_to_the_pharmacy_sector(tmp_path, word):
+def test_pharmacy_question_gets_an_honest_no(tmp_path):
+    from cora.knowledge import AdminKB
+    from cora.qa import QA
+    engine = QA(AdminKB(settings(tmp_path).kb_path))
+    for q, lang in (("dorixona uchun mosmi?", "uz"), ("для аптеки подходит?", "ru"), ("барои дорухона ҳаст?", "tj")):
+        a = engine.ask(q, lang)
+        assert a.kind == "answer" and a.entry_id == "no_pharmacy" and "BITO" in a.text, q
+
+
+def test_a_client_typing_pharmacy_is_not_put_into_a_pharmacy_sector(tmp_path):
     tb, st, s = mk(tmp_path)
     d = st.get_or_create("telegram", "1", "M", "uz")
     cid = d["conv"]["id"]
     say(tb, cid, "salom")
     say(tb, cid, "Aziza")
-    say(tb, cid, word)
-    assert st.conv(cid)["slots"]["sector"] == "pharmacy"
+    say(tb, cid, "dorixona")
+    assert st.conv(cid)["slots"].get("sector") != "pharmacy"
 
 
-def test_pharmacy_lead_is_reported_with_its_sector_and_modules(tmp_path):
-    st = Store(":memory:")
-    cid = make_lead(st)
-    st.merge_slots(cid, {"sector": "pharmacy"})
-    text = report.build_report(st.conv(cid), st.contact_by_conv(cid), "uz", None, "telegram")
-    assert "apteka" in text and "Ombor" in text and "POS" in text
-    st.update_conv(cid, reported_ts=time.time())
-    assert "Apteka" in analytics.format_text(analytics.compute(st, 0), "all", "uz")
+def test_building_materials_and_finance_words_are_not_insults():
+    """«qurilish mollari» (mol = haqorat so'zi bilan bir xil bo'lak), «молия», «mollar» — mijoz jarimaga tushmasin."""
+    from cora.filters import is_abusive
+    for ok in ("qurilish mollari", "Qurilish mollari do'koni", "молия", "mollar keldi", "Somoni 500"):
+        assert not is_abusive(ok), ok
+    for bad in ("sen mol", "ahmoqsan", "idiot", "сука"):
+        assert is_abusive(bad), bad

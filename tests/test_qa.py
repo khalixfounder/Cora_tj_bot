@@ -89,7 +89,7 @@ def test_stem_matching_handles_suffixes_and_typos_but_not_false_friends():
 def test_question_detection_keeps_audit_answers_out():
     assert Q.strong_question("narxi qancha") and Q.strong_question("kassa bormi") and Q.strong_question("сколько стоит")
     assert Q.strong_question("нарх чанд аст") and Q.strong_question("does it work offline?")
-    for answer in ("Excelda yuritaman", "Dushanbe", "Rustam", "dorixona", "3 ta filial", "o'ylab ko'raman"):
+    for answer in ("Excelda yuritaman", "Dushanbe", "Rustam", "qurilish mollari", "3 ta filial", "o'ylab ko'raman"):
         assert not Q.strong_question(answer), answer
     assert Q.is_question("BITO haqida ma'lumot bering") and not Q.strong_question("BITO haqida ma'lumot bering")
 
@@ -108,7 +108,7 @@ CORPUS = [
     ("mijozlar qarzini qaytarmayapti", "p_debts"), ("должники не платят", "p_debts"), ("qarzdorlarim ko'payib ketdi", "p_debts"),
     ("foydani bilmayman", "p_profit"), ("не знаю свою прибыль", "p_profit"), ("фоидаро намедонам", "p_profit"),
     ("ombor moduli nima qiladi", "m_warehouse"), ("warehouse module", "m_warehouse"), ("omborxona nazorti", "m_warehouse"),
-    ("kassa dasturi bormi", "m_pos"), ("dorixona uchun mosmi?", "sector_pharmacy"), ("для аптеки подходит?", "sector_pharmacy"),
+    ("kassa dasturi bormi", "m_pos"), ("dorixona uchun mosmi?", "no_pharmacy"), ("для аптеки подходит?", "no_pharmacy"),
     ("kafe uchun bormi?", "sector_horeca"), ("барои тарабхона", "sector_horeca"), ("у меня пекарня", "sector_production"),
     ("demo ko'rsata olasizmi?", "trial_demo"), ("можно демо?", "trial_demo"), ("qanday bog'lansam bo'ladi?", "contacts"), ("как с вами связаться?", "contacts"),
     ("1c bilan integratsiya bormi?", "integrations"), ("есть API?", "integrations"), ("bizda 1C bor, BITO nima farqi?", "o_1c"),
@@ -118,7 +118,7 @@ CORPUS = [
     ("qanday hisobotlar bor?", "reports"), ("sen kimsan?", "cora"), ("ты бот?", "cora"), ("dollarda hisob yuritsa bo'ladimi?", "multi_currency"),
     ("nasiyaga sotish bormi?", "installments"), ("mijozlar qaytib kelmayapti", "p_loyalty"), ("3 ta filialim bor nazorat qilish qiyin", "p_branches"),
     ("ERP bilan CRM farqi nima?", "erp_crm"), ("kichik do'konga ham mosmi?", "modular"), ("qanday modullar bor?", "modules"),
-    ("agentlarni qanday nazorat qilaman", "p_agents"), ("xomashyo sarfini bilmayman", "p_raw"), ("muddati o'tgan dorilar ko'p", "p_expiry"),
+    ("agentlarni qanday nazorat qilaman", "p_agents"), ("xomashyo sarfini bilmayman", "p_raw"), ("muddati o'tgan tovarlar ko'p", "p_expiry"),
     ("keshbek qanday sozlanadi?", "h_cashback"), ("akt sverka bormi", "h_reconciliation"), ("printer va skaner mos keladimi?", "hardware"),
     ("texkartani qanday yaratamiz?", "h_techmap"), ("filialga tovar qanday jo'nataman?", "h_transfer"), ("narxni sotuvchilar o'zi o'zgartiradi", "p_prices"),
 ]
@@ -225,9 +225,9 @@ def test_audit_answers_are_not_hijacked_by_the_kb(tmp_path):
     cora, st, ctx = tbot(tmp_path)
     _start_audit(cora, ctx)
     run(cora.on_text(tg_update(text="Rustam"), ctx))
-    run(cora.on_text(tg_update(text="dorixona"), ctx))                                           # soha javobi, "Dorixona" yozuvi emas
+    run(cora.on_text(tg_update(text="qurilish mollari"), ctx))                                   # soha javobi — bilim bazasi yozuvi emas
     slots = st.get_or_create("telegram", "5")["conv"]["slots"]
-    assert slots.get("sector") == "pharmacy" and not any("Odatda kerak" in t for _, t, _ in cora.bot.sent)
+    assert slots.get("sector") == "construction" and not any("Odatda kerak" in t for _, t, _ in cora.bot.sent)
 
 
 def test_unknown_bito_question_is_logged_anonymously_and_off_topic_is_not(tmp_path):

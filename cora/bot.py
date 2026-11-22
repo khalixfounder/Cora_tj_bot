@@ -1195,7 +1195,7 @@ class CoraBot:
 
     async def _try_qa(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str, forced: bool = False) -> bool:
         """Shaxsiy chat: mijoz BITO haqida SAVOL bersa — bilim bazasidan tasdiqlangan javob, keyin audit to'xtamasdan davom etadi.
-        Audit javoblari ("Excelda yuritaman", "dorixona", "Rustam") savol emas — o'tkazib yuboriladi; savol esa audit javobi sifatida YOZILMAYDI.
+        Audit javoblari ("Excelda yuritaman", "qurilish mollari", "Rustam") savol emas — o'tkazib yuboriladi; savol esa audit javobi sifatida YOZILMAYDI.
         forced=True — /ask buyrug'i. True — xabar shu yerda hal qilindi."""
         if len(text) > QA_MAX_TEXT:
             return False
