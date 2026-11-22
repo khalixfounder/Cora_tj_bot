@@ -42,7 +42,7 @@ from .bito import BitoSink
 from .brain import Brain, Reply, to_telegram_html
 from .config import Settings
 from .crm import Crm
-from .i18n import LANG_BUTTONS, LANGS, greet_start, lang_from_telegram, tr
+from .i18n import LANG_BUTTONS, LANGS, MY, greet_start, lang_from_telegram, tr
 from .i18n import detect as detect_lang
 from .knowledge import AdminKB
 from .profile import setup_manager_menu, setup_support_menu
@@ -1237,7 +1237,46 @@ class CoraBot:
         self.store.log("client", "problem_reported", str(cv["id"]))
         await self._operator_request(update, context, ct, self.store.conv(cv["id"]), reason="problem")     # telefon majburiy → karta guruhga va menejerga
 
-    async def _try_qa(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str, forced: bool = False) -> bool:
+    def _home_menu(self, ct: Dict[str, Any], cv: Dict[str, Any]):
+        """Qaytgan mijozning /start menyusi: so'rovlarim · savol · muammo · operator · (audit tugamagan bo'lsa) davom · til."""
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        name = clean_field((cv.get("slots") or {}).get("name") or "", 40)
+        text = to_telegram_html(tr("welcome_back", lang, name=f", {name}" if name else ""))
+        done = bool(((cv.get("slots") or {}).get("_tpl") or {}).get("done")) or cv.get("status") in ("ready", "reported", "rejected")
+        rows = [[InlineKeyboardButton(tr("btn_my", lang), callback_data="my"), InlineKeyboardButton(tr("btn_ask", lang), callback_data="qq")],
+                [InlineKeyboardButton(tr("btn_problem", lang), callback_data="pr"), InlineKeyboardButton(tr("btn_operator", lang), callback_data="op")]]
+        if not done:
+            rows.append([InlineKeyboardButton(tr("btn_continue", lang), callback_data="go")])
+        rows.append([InlineKeyboardButton(flag.split(" ")[0], callback_data=f"lang:{code}") for code, flag in LANG_BUTTONS])
+        return text, InlineKeyboardMarkup(rows)
+
+    def _my_status(self, ct: Dict[str, Any]) -> str:
+        """«📋 Mening so'rovlarim»: audit, mutaxassis va muammolar holati (faqat shu mijozniki)."""
+        lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+        lb = MY[lang]
+        lines = [lb["title"]]
+        for cv in self.store.recent_convs(ct["id"], 8):
+            s = cv.get("slots") or {}
+            if cv.get("lead_status") in ("done", "rejected"):
+                st = lb["done"]
+            elif cv.get("manager_name"):
+                st = lb["staff"].format(name=_esc(clean_field(cv["manager_name"], 40).split(" ")[0]))
+            else:
+                st = lb["wait"]
+            if s.get("problem"):
+                rate = f" · {'⭐' * int(cv['svc_rating'])}" if cv.get("svc_rating") else ""
+                lines.append(f"{lb['ticket'].format(p=_esc(str(s['problem'])[:50]))} — {st}{rate}")
+            else:
+                done = bool((s.get("_tpl") or {}).get("done")) or cv.get("status") in ("ready", "reported", "rejected")
+                lines.append(lb["audit_done"] if done else lb["audit_on"])
+                if cv.get("reported_ts"):
+                    lines.append(f"{lb['lead']}: {st}")
+                if s.get("demo_time"):
+                    lines.append(lb["demo"].format(t=_esc(str(s["demo_time"])[:40])))
+        return "\n".join(lines) if len(lines) > 1 else lb["title"] + "\n" + lb["none"]
+
+    async def _try_qa(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any], text: str, forced: bool = False,
+                      resume: bool = True) -> bool:
         """Shaxsiy chat: mijoz BITO haqida SAVOL bersa — bilim bazasidan tasdiqlangan javob, keyin audit to'xtamasdan davom etadi.
         Audit javoblari ("Excelda yuritaman", "qurilish mollari", "Rustam") savol emas — o'tkazib yuboriladi; savol esa audit javobi sifatida YOZILMAYDI.
         forced=True — /ask buyrug'i. True — xabar shu yerda hal qilindi."""
@@ -1278,7 +1317,7 @@ class CoraBot:
         if ans.kind == "none" and self.qa.relevant(text, ans):
             self._log_gap(text, lang, "private")
         cv2 = self.store.conv(cv["id"]) or cv
-        if not done and not cv2.get("human_mode") and not self.pending_handoff(cv2):
+        if resume and not done and not cv2.get("human_mode") and not self.pending_handoff(cv2):
             await self._continue_after_qa(update, context, cv["id"])
         return True
 
@@ -1600,18 +1639,11 @@ class CoraBot:
             self._release_human(cv["id"])
             cv = self.store.conv(cv["id"])
         # BITTA MIJOZ = BITTA SUHBAT = BITTA KARTA: /start yangi suhbat (va guruhda yangi "lid") OCHMAYDI — mavjudi davom etadi
-        if self._returning(ct, cv):                    # QAYTGAN mijoz: tanib, ismi bilan va o'z tilida kutib oladi (yangi mijoz deb boshlamaydi)
-            lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
-            name = clean_field((cv.get("slots") or {}).get("name") or "", 40)
-            text = tr("welcome_back", lang, name=f", {name}" if name else "")
+        if self._returning(ct, cv):                    # QAYTGAN mijoz: shaxsiy menyu (yangi so'rov avtomatik OCHILMAYDI)
+            text, mk = self._home_menu(ct, cv)
             self.store.update_conv(cv["id"], last_bot_ts=time.time())
             self.store.add_message(cv["id"], "assistant", text)
-            done = bool(((cv.get("slots") or {}).get("_tpl") or {}).get("done")) or cv.get("status") in ("ready", "reported", "rejected")
-            first = [InlineKeyboardButton(tr("btn_problem", lang), callback_data="pr")]
-            if not done:                                # audit tugamagan — o'sha joyidan davom etadi
-                first.insert(0, InlineKeyboardButton(tr("btn_continue", lang), callback_data="go"))
-            rows = [first, [InlineKeyboardButton(tr("btn_operator", lang), callback_data="op")]]
-            return await self._send(context.bot, update.effective_chat.id, text, reply_markup=InlineKeyboardMarkup(rows))
+            return await self._send(context.bot, update.effective_chat.id, text, safe_html=True, reply_markup=mk)
         text = greet_start()                           # BOSHLANISH HAR DOIM tojik + rus (boshqa tilni mijoz tugma bilan tanlaydi)
         ab = (self.kb.data.get("ab_tests") or {}).get("greeting") or {}
         if ab.get("enabled") and ab.get("variants"):      # A/B: salomlashuv matni (TZ 17)
@@ -2002,6 +2034,13 @@ class CoraBot:
             return await self._take_service_reason(context, update.effective_chat.id, ct, pend, text)
         if self._awaiting_problem(cv):                              # «🆘 Muammo» bosilgan: shu xabar — muammo matni
             return await self._take_problem(update, context, ct, cv, text)
+        qts = (cv.get("slots") or {}).get("_await_question")
+        if qts:                                                      # «❓ Savol berish» bosilgan: shu xabar — savol (audit javobi emas)
+            slots = dict(cv["slots"])
+            slots.pop("_await_question", None)
+            self.store.update_conv(cv["id"], slots=slots)
+            if time.time() - float(qts) < 3600 and await self._try_qa(update, context, ct, self.store.conv(cv["id"]), text, forced=True, resume=False):
+                return
         action = self.triage(cv, ct, text)
         if action == "silent":
             return
@@ -2171,11 +2210,19 @@ class CoraBot:
         if data == "pr":
             await self._fire(q.edit_message_reply_markup(None))
             return await self._problem_start(update, context, ct, cv)
+        if data == "my":                                  # 📋 mening so'rovlarim — holat
+            return await self._send(context.bot, update.effective_chat.id, self._my_status(ct), safe_html=True)
+        if data == "qq":                                  # ❓ savol berish — keyingi xabar savol (audit javobi emas)
+            self.store.merge_slots(cv["id"], {"_await_question": time.time()})
+            return await self._send(context.bot, update.effective_chat.id, tr("ask_prompt", lang))
         if data.startswith("lang:"):
             code = data.split(":", 1)[1]
             if code not in LANGS:                       # callback ma'lumoti ishonchsiz: faqat oq ro'yxat
                 return
             self.store.update_contact(ct["id"], lang=code)
+            if self._returning(ct, cv):                  # qaytgan mijoz: menyu yangi tilda
+                text, mk = self._home_menu(self.store.contact_by_conv(cv["id"]), cv)
+                return await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=mk)
             text = tr("greet", code)
             self.store.add_message(cv["id"], "assistant", text)
             rows = [[InlineKeyboardButton(tr("btn_start", code), callback_data="go"),

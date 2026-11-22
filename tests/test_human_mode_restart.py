@@ -132,3 +132,26 @@ def test_returning_client_is_recognised_not_treated_as_new(tmp_path):
     from cora import report
     card = report.build_report(st.conv(new), st.contact_by_conv(new), "uz")
     assert f"conv#{cid}" in card and "Qaytgan mijoz" in card
+
+
+
+def test_start_menu_for_a_returning_client_shows_requests_questions_and_languages(tmp_path):
+    """«/start bosganda til tanlash, o'z jarayonlarini ko'rish, qo'shimcha savollarga javob — darrov yangi so'rov sifatida qabul qilmasin»."""
+    from types import SimpleNamespace as NS
+    cora, st, ctx, cid = stuck_client(tmp_path)
+    st.update_conv(cid, human_mode=0, status="reported", manager_name="Ali Valiyev")
+    t2 = st.new_conv(st.contact_by_conv(cid)["id"])["id"]
+    st.merge_slots(t2, {"problem": "Kassada chek chiqmayapti"})
+    st.update_conv(t2, reported_ts=time.time(), lead_status="done", svc_rating=5)
+    n = len(convs(st))
+    run(cora.cmd_start(tg_update(uid=5, text="/start"), ctx))
+    text, mk = cora.bot.sent[-1][1], str(cora.bot.sent[-1][2]["reply_markup"])
+    assert "Rustam" in text and all(d in mk for d in ("'my'", "'qq'", "'pr'", "'op'", "lang:ru", "lang:tj"))
+    assert len(convs(st)) == n                                                       # hech qanday yangi so'rov ochilmadi
+    run(cora.on_callback(tg_user_cb("my"), ctx))                                    # 📋 mening so'rovlarim
+    t = cora.bot.sent[-1][1]
+    assert "Kassada chek" in t and "⭐⭐⭐⭐⭐" in t and "Ali" in t
+    run(cora.on_callback(tg_user_cb("qq"), ctx))                                    # ❓ savol berish → keyingi xabar savol
+    m = len(cora.bot.sent)
+    run(cora.on_text(tg_update(uid=5, text="ombor qoldig'i"), ctx))                  # savol belgisi yo'q — baribir savol deb olinadi
+    assert len(cora.bot.sent) == m + 1 and "Ombor" in cora.bot.sent[-1][1]          # javob; audit savoli qo'shilmadi

@@ -218,12 +218,16 @@ T: Dict[str, Dict[str, str]] = {
     },
     # qaytgan mijoz /start bosganda: tanib, ismi bilan kutib oladi (ma'lumotlari qayta so'ralmaydi)
     "welcome_back": {
-        "tj": "👋 Аз дубора дидани шумо шодам{name}! Шуморо дар ёд дорам 🙂\nСаволатонро нависед (масалан «нарх чанд аст?»), агар мушкилот бошад — «🆘 Мушкилот», мутахассис лозим бошад — «Оператор».",
-        "ru": "👋 Рада снова вас видеть{name}! Я вас помню 🙂\nНапишите вопрос (например «сколько стоит?»), если проблема — «🆘 Проблема», нужен специалист — «Оператор».",
-        "uz": "👋 Yana ko'rishganimizdan xursandman{name}! Sizni eslayman 🙂\nSavolingizni yozing (masalan «narxi qancha?»), muammo bo'lsa — «🆘 Muammo», mutaxassis kerak bo'lsa — «Operator».",
-        "en": "👋 Good to see you again{name}! I remember you 🙂\nType your question (e.g. “how much does it cost?”), report a problem with «🆘 Problem» or reach a specialist with «Operator».",
+        "tj": "👋 Аз дубора дидани шумо шодам{name}! Шуморо дар ёд дорам 🙂\nАз поён интихоб кунед 👇",
+        "ru": "👋 Рада снова вас видеть{name}! Я вас помню 🙂\nВыберите ниже 👇",
+        "uz": "👋 Yana ko'rishganimizdan xursandman{name}! Sizni eslayman 🙂\nQuyidagidan tanlang 👇",
+        "en": "👋 Good to see you again{name}! I remember you 🙂\nChoose below 👇",
     },
-    "btn_continue": {"tj": "🚀 Идома медиҳем", "ru": "🚀 Продолжим", "uz": "🚀 Davom etamiz", "en": "🚀 Continue"},
+    "btn_continue": {"tj": "🚀 Идомаи аудит", "ru": "🚀 Продолжить аудит", "uz": "🚀 Auditni davom ettirish", "en": "🚀 Continue the audit"},
+    "btn_my": {"tj": "📋 Дархостҳои ман", "ru": "📋 Мои заявки", "uz": "📋 Mening so'rovlarim", "en": "📋 My requests"},
+    "btn_ask": {"tj": "❓ Савол додан", "ru": "❓ Задать вопрос", "uz": "❓ Savol berish", "en": "❓ Ask a question"},
+    "ask_prompt": {"tj": "❓ Саволатонро нависед — ба ҳар саволи дар бораи BITO ҷавоб медиҳам 👇", "ru": "❓ Напишите вопрос — отвечу на любой вопрос о BITO 👇",
+                   "uz": "❓ Savolingizni yozing — BITO haqida istalgan savolga javob beraman 👇", "en": "❓ Type your question — I'll answer anything about BITO 👇"},
     "stale_button": {
         "tj": "Тугма кӯҳна шуд — саволи ҷориро дубора мефиристам 👇",
         "ru": "Кнопка устарела — повторяю текущий вопрос 👇",
@@ -325,3 +329,20 @@ def lang_from_telegram(code: Optional[str]) -> Optional[str]:
     """Telegram interfeys tili → taxminiy til (tojik UI yo'q, shuning uchun ishonchsiz)."""
     c = (code or "").lower()[:2]
     return {"uz": "uz", "ru": "ru", "en": "en", "tg": "tj"}.get(c)
+
+
+# «📋 Mening so'rovlarim» — mijoz o'z so'rovlari holatini ko'radi
+MY: Dict[str, Dict[str, str]] = {
+    "uz": {"title": "📋 <b>Sizning so'rovlaringiz</b>", "audit_done": "✅ Audit yakunlangan", "audit_on": "⏳ Audit davom etmoqda — «🚀 Auditni davom ettirish»",
+           "wait": "⏳ navbatda — mutaxassis tez orada bog'lanadi", "staff": "👨‍💼 mutaxassis: {name}", "done": "✅ yakunlangan", "demo": "📅 Demo: {t}",
+           "lead": "💼 Biznes auditi bo'yicha", "ticket": "🆘 «{p}»", "none": "Hozircha faol so'rovingiz yo'q. Savol bering yoki «🆘 Muammo» tugmasini bosing."},
+    "ru": {"title": "📋 <b>Ваши заявки</b>", "audit_done": "✅ Аудит завершён", "audit_on": "⏳ Аудит не завершён — «🚀 Продолжить аудит»",
+           "wait": "⏳ в очереди — специалист скоро свяжется", "staff": "👨‍💼 специалист: {name}", "done": "✅ завершено", "demo": "📅 Демо: {t}",
+           "lead": "💼 По аудиту бизнеса", "ticket": "🆘 «{p}»", "none": "Активных заявок пока нет. Задайте вопрос или нажмите «🆘 Проблема»."},
+    "tj": {"title": "📋 <b>Дархостҳои шумо</b>", "audit_done": "✅ Аудит анҷом ёфт", "audit_on": "⏳ Аудит идома дорад — «🚀 Идомаи аудит»",
+           "wait": "⏳ дар навбат — мутахассис ба зудӣ тамос мегирад", "staff": "👨‍💼 мутахассис: {name}", "done": "✅ анҷом ёфт", "demo": "📅 Намоиш: {t}",
+           "lead": "💼 Оид ба аудити тиҷорат", "ticket": "🆘 «{p}»", "none": "Ҳоло дархости фаъол надоред. Савол диҳед ё «🆘 Мушкилот»-ро пахш кунед."},
+    "en": {"title": "📋 <b>Your requests</b>", "audit_done": "✅ Audit completed", "audit_on": "⏳ Audit in progress — «🚀 Continue the audit»",
+           "wait": "⏳ in the queue — a specialist will contact you soon", "staff": "👨‍💼 specialist: {name}", "done": "✅ completed", "demo": "📅 Demo: {t}",
+           "lead": "💼 Business audit", "ticket": "🆘 «{p}»", "none": "No active requests yet. Ask a question or press «🆘 Problem»."},
+}
