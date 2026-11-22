@@ -74,7 +74,7 @@ def test_new_money_patterns_are_not_redos_prone():
 def test_loss_and_budget_buttons_have_the_currency_in_front(lang):
     word = money.somoni_word(lang)
     assert [lab[lang] for k, lab in OPT["loss"] if k != "unknown"] == [f"{word} < 500", f"{word} 500–2 000", f"{word} 2 000–5 000", f"{word} 5 000+"]
-    assert [lab[lang] for k, lab in OPT["budget"] if k != "exact"] == ["$500–1 500", "$1 500–3 000", "$3 000–7 000", "$7 000–15 000"]
+    assert [lab[lang] for k, lab in OPT["budget"] if k != "exact"] == ["<$500", "$500–1 500", "$1 500–3 000", "$3 000–7 000", "$7 000–15 000"]
     assert not any(lab[lang].rstrip().endswith(("$", "somoni", "сомони")) for step in ("loss", "budget") for _, lab in OPT[step])
 
 

@@ -161,6 +161,7 @@ OPT: Dict[str, List[Tuple[str, Dict[str, str]]]] = {
         ("just_curious", L("👀 Shunchaki qiziqaman", "👀 Просто интересуюсь", "👀 Танҳо шавқмандам", "👀 Just curious")),
     ],
     "budget": [
+        ("below_500", USD(money.budget_label("below_500"))),          # POS $100–500 — kichik biznes ham o'ziga mos tugma topadi
         ("500_1500", USD(money.budget_label("500_1500"))),
         ("1500_3000", USD(money.budget_label("1500_3000"))),
         ("3000_7000", USD(money.budget_label("3000_7000"))),
