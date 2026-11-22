@@ -1150,10 +1150,9 @@ class CoraBot:
         await self._problem_start(update, context, ct, cv)
 
     async def _problem_start(self, update: Update, context, ct: Dict[str, Any], cv: Dict[str, Any]) -> None:
-        if self.human_hold(cv):                                     # xodim hozir shu mijoz bilan — yozganlari unga boradi
-            return await self._send(context.bot, update.effective_chat.id, tr("human_hold", ct.get("lang")))
-        if cv.get("reported_ts") or cv.get("human_mode") or cv.get("status") in ("ready", "reported", "rejected"):
-            cv = self.store.new_conv(ct["id"])                       # har bir muammo — alohida karta
+        if (cv.get("reported_ts") or cv.get("human_mode") or cv.get("status") in ("ready", "reported", "rejected", "handed_off")
+                or (cv.get("slots") or {}).get("problem")):
+            cv = self.store.new_conv(ct["id"])                       # har bir muammo — alohida karta (operator bilan suhbat davom etayotgan bo'lsa ham)
         self.store.merge_slots(cv["id"], {"_await_problem": time.time()})
         lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
         await self._send(context.bot, update.effective_chat.id, tr("problem_ask", lang))

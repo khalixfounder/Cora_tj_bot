@@ -51,3 +51,18 @@ def test_problem_ticket_full_cycle(tmp_path):
     assert st.conv(cid)["lead_status"] == "done"
     run(cora.job_ticket_followup(ctx))                                               # hal qilingan — boshqa so'ralmaydi
     assert not any("hal bo'ldimi" in t for _, t, _ in cora.bot.sent[-2:])
+
+
+def test_problem_button_opens_a_new_ticket_even_during_an_operator_chat(tmp_path):
+    """Skrinshot: «muammoni bosganda hech qayerga kelmayapti» — mijoz (yoki sinayotgan menejer) operator bilan suhbatda edi."""
+    cora, st, ctx = with_group(tmp_path)
+    give_phone(st)
+    old = st.get_or_create("telegram", "5")["conv"]["id"]
+    st.update_conv(old, human_mode=1, status="handed_off", manager_id=555, reported_ts=time.time())
+    cora._touch_staff(old)                                                            # xodim hozir faol
+    run(cora.on_callback(pcb("pr"), ctx))
+    assert "Muammoingizni batafsil yozing" in to_client(cora)[-1]
+    run(cora.on_text(tg_update(text="Ombor qoldig'i noto'g'ri ko'rsatyapti"), ctx))
+    new = st.get_or_create("telegram", "5")["conv"]["id"]
+    assert new != old and st.conv(new)["slots"]["problem"].startswith("Ombor")
+    assert any(c == GRP and "MUAMMO" in t and "Ombor" in t for c, t, _ in cora.bot.sent)
