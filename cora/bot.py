@@ -36,7 +36,7 @@ from telegram.ext import (Application, CallbackQueryHandler, ChatMemberHandler, 
                           MessageHandler, TypeHandler, filters as F)
 from telegram.request import HTTPXRequest
 
-from . import analytics, docs, filters, groupchat, ics, report, scoring
+from . import admin_report, analytics, docs, filters, groupchat, ics, report, scoring
 from . import qa as qa_mod
 from .bito import BitoSink
 from .brain import Brain, Reply, to_telegram_html
@@ -1717,21 +1717,19 @@ class CoraBot:
         u = update.effective_user
         if self._is_support_chat(update) and u and not getattr(u, "is_bot", False):
             if self.limiter.allow(f"g:{u.id}"):
-                await self._group_status(update, context)
+                if self._is_manager_id(u.id):                           # admin guruhda ham to'liq holatni ko'radi
+                    await self._admin_status(update, context)
+                else:
+                    await self._group_status(update, context)
             return
         if not self._is_manager_chat(update) or not await self._manager_ok(update.effective_user.id):
             return
-        start = dt.datetime.combine(dt.date.today(), dt.time.min).timestamp()
-        today = self.store.digest(start)
-        q = self.store._q("SELECT sink, done, count(*) n FROM outbox GROUP BY sink, done")
-        names = {0: "kutmoqda", 1: "yuborilgan", 2: "xato"}
-        queue = ", ".join(f"{r['sink']}:{names[r['done']]}={r['n']}" for r in q) or "bo'sh"
-        mode = ("🧠 Jarvis (Claude) + shablon zaxira" if self.mode == "llm"
-                else "🧩 Shablon rejimi (ANTHROPIC_API_KEY yo'q — kalit qo'shilsa avtomatik Jarvis'ga o'tadi)")
-        tiers = {t: sum(1 for r in today if r.get("tier") == t) for t in ("A", "B", "C")}
-        text = (f"🤖 CORA holati\nRejim: {mode}\nBugungi hisobotlar: {len(today)} (A:{tiers['A']} B:{tiers['B']} C:{tiers['C']})\n"
-                f"CRM navbati: {queue}\nBITO: {'ulangan' if self.crm.bito_enabled else 'ulanmagan (ixtiyoriy)'}")
-        await self._send(context.bot, update.effective_chat.id, text, plain=True)
+        await self._admin_status(update, context)
+
+    async def _admin_status(self, update: Update, context) -> None:
+        """Admin uchun to'liq holat: bot, mijozlar, muammolar, xodimlar reytingi, javobsiz savollar, mijozlar bahosi (admin_report)."""
+        text = admin_report.build(self.store, self.qa, self.s, llm=self.mode == "llm", bito=self.crm.bito_enabled)
+        await self._reply_here(update, context, text, reply_markup=self._quick_buttons())
 
     # -- menejer paneli: analitika, kutilayotganlar, bildirishnoma sozlamasi (faqat menejerga)
     async def _manager_gate(self, update: Update, members_ok: bool = False) -> bool:
@@ -2529,11 +2527,13 @@ class CoraBot:
         if pend:
             ptext, prows = analytics.format_pending(pend, lang)
             text, rows = text + "\n\n" + ptext, prows + rows
-        gaps = self.store.gaps_open_count()
-        if gaps:                                                     # bot javob topa olmagan savollar — o'rgatish uchun
-            text += "\n\n" + groupchat.pick(groupchat.GAPS_DIGEST, lang).replace("{n}", str(gaps))
         markup = InlineKeyboardMarkup([[InlineKeyboardButton(b["t"], callback_data=b["d"]) for b in row] for row in rows])
+        extra = admin_report.build(self.store, self.qa, self.s, sections=("staff", "kb", "ratings"))   # xodimlar, javobsiz savollar, baholar
+        if len(text) + len(extra) < 4000:                            # odatda BITTA xabar; juda uzun bo'lsa (Telegram 4096 chegarasi) — ikkinchisi alohida
+            text, extra = text + "\n\n" + extra, ""
         await self._send(context.bot, self.s.manager_chat_id, text, safe_html=True, reply_markup=markup)
+        if extra:
+            await self._send(context.bot, self.s.manager_chat_id, extra, safe_html=True)
 
     async def job_maintenance(self, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Kunlik: saqlash muddati (retention) tozalash, eski kvotalarni o'chirish, audit-log yaxlitligini tekshirish."""

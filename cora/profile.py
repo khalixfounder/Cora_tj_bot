@@ -44,7 +44,7 @@ GROUP_CMDS: Dict[Optional[str], List[Tuple[str, str]]] = {None: _GR_BI, "ru": _G
 # Menejer chatida (faqat o'sha chat uchun) ko'rinadigan buyruqlar — menejer tili: o'zbekcha
 MANAGER_CMDS: List[Tuple[str, str]] = [
     ("analytics", "📊 Analitika (bugun · 7 kun · 30 kun · hammasi)"), ("pending", "⏳ Kutilayotgan lidlar"),
-    ("settings", "🔔 Bildirishnomalar (qaysi lid ovoz bilan kelsin)"), ("status", "🤖 Bot holati"), ("start", "🧪 Botni mijoz sifatida sinash"),
+    ("settings", "🔔 Bildirishnomalar (qaysi lid ovoz bilan kelsin)"), ("status", "🤖 To'liq holat: xodimlar, savollar, baholar"), ("start", "🧪 Botni mijoz sifatida sinash"),
     ("gaps", "❓ Bot javob topa olmagan savollar (o'rgatish: /teach)"), ("learned", "📚 O'rgatilgan javoblar"),
 ]
 
