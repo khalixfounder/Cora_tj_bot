@@ -171,8 +171,8 @@ def test_reason_is_captured_even_after_the_client_pressed_start_and_got_a_new_co
     svc = press_contacted(cora, st, ctx, cid)
     run(cora.on_callback(tg_user_cb(f"sr:{svc['id']}:1", uid=CLIENT, chat=CLIENT), ctx))
     st.update_conv(cid, status="reported")
-    run(cora.cmd_start(tg_update(uid=CLIENT, text="/start"), ctx))                                           # yangi suhbat (conv) ochildi
-    assert st.get_or_create("telegram", str(CLIENT))["conv"]["id"] != cid
+    run(cora.cmd_start(tg_update(uid=CLIENT, text="/start"), ctx))                                           # bitta mijoz = bitta suhbat
+    assert st.get_or_create("telegram", str(CLIENT))["conv"]["id"] == cid
     run(cora.on_text(tg_update(uid=CLIENT, text="sabab: sekin"), ctx))
     assert st.service(svc["id"])["reason"] == "sabab: sekin"
 

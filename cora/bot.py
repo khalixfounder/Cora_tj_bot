@@ -1594,23 +1594,23 @@ class CoraBot:
         if uname in self.s.manager_usernames and self.s.manager_chat_id and update.effective_user.id != self.s.manager_chat_id:
             self.store.log("security", "manager_username_reuse", f"user:{update.effective_user.id}")   # username boshqa odamda — huquq berilmaydi
         ct, cv = self._ctx(update)
-        if cv.get("human_mode"):                                      # /start — operator suhbatidan CHIQISH: bot yana o'zi javob beradi, xodimlarga aytiladi
+        if cv.get("human_mode") or cv.get("status") == "handed_off":  # /start — operator suhbatidan CHIQISH: bot yana o'zi javob beradi, xodimlarga aytiladi
+            if cv.get("human_mode"):
+                await self._staff_notice(cv)
             self._release_human(cv["id"])
-            await self._staff_notice(cv)
-            cv = self.store.new_conv(ct["id"])
-        closed = cv.get("status") in ("ready", "reported", "rejected") or bool(cv.get("reported_ts") and cv.get("lead_status") in ("done", "rejected"))
-        orphan = cv.get("status") == "handed_off" and not cv.get("manager_id")
-        stale_human = bool(cv.get("human_mode"))                      # operator rejimi qotib qolgan (xodim faol emas) — /start qayta boshlaydi
-        if closed or orphan or stale_human:
-            cv = self.store.new_conv(ct["id"])        # /start = qayta boshlash (yakunlangan/yopilgan yoki hech kim olmagan operator suhbati)
+            cv = self.store.conv(cv["id"])
+        # BITTA MIJOZ = BITTA SUHBAT = BITTA KARTA: /start yangi suhbat (va guruhda yangi "lid") OCHMAYDI — mavjudi davom etadi
         if self._returning(ct, cv):                    # QAYTGAN mijoz: tanib, ismi bilan va o'z tilida kutib oladi (yangi mijoz deb boshlamaydi)
             lang = ct.get("lang") if ct.get("lang") in LANGS else "tj"
             name = clean_field((cv.get("slots") or {}).get("name") or "", 40)
             text = tr("welcome_back", lang, name=f", {name}" if name else "")
-            self.store.update_conv(cv["id"], state="GREETED", last_bot_ts=time.time())
+            self.store.update_conv(cv["id"], last_bot_ts=time.time())
             self.store.add_message(cv["id"], "assistant", text)
-            rows = [[InlineKeyboardButton(tr("btn_continue", lang), callback_data="go"), InlineKeyboardButton(tr("btn_problem", lang), callback_data="pr")],
-                    [InlineKeyboardButton(tr("btn_operator", lang), callback_data="op")]]
+            done = bool(((cv.get("slots") or {}).get("_tpl") or {}).get("done")) or cv.get("status") in ("ready", "reported", "rejected")
+            first = [InlineKeyboardButton(tr("btn_problem", lang), callback_data="pr")]
+            if not done:                                # audit tugamagan — o'sha joyidan davom etadi
+                first.insert(0, InlineKeyboardButton(tr("btn_continue", lang), callback_data="go"))
+            rows = [first, [InlineKeyboardButton(tr("btn_operator", lang), callback_data="op")]]
             return await self._send(context.bot, update.effective_chat.id, text, reply_markup=InlineKeyboardMarkup(rows))
         text = greet_start()                           # BOSHLANISH HAR DOIM tojik + rus (boshqa tilni mijoz tugma bilan tanlaydi)
         ab = (self.kb.data.get("ab_tests") or {}).get("greeting") or {}
@@ -2154,8 +2154,8 @@ class CoraBot:
             if busy:
                 if self.human_hold(cv):                               # xodim faol: tushuntiramiz (avval jimgina e'tiborsiz qoldirilardi)
                     return await self._send(context.bot, update.effective_chat.id, tr("human_hold", lang))
-                self._release_human(cv["id"])                         # qotib qolgan operator rejimi: yangi audit
-                cv = self.store.new_conv(ct["id"])
+                self._release_human(cv["id"])                         # qotib qolgan operator rejimi: o'sha suhbat davom etadi (yangi "mijoz" emas)
+                cv = self.store.conv(cv["id"])
             if ":" in data:                              # "go:tj" / "go:ru" — boshlash VA tilni belgilash
                 code = data.split(":", 1)[1]
                 if code not in LANGS:
