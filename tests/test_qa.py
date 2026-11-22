@@ -360,3 +360,20 @@ def test_closed_mode_keeps_the_old_strict_group_policy(tmp_path):
     ctx.args = ["narxi"]
     run(cora.cmd_ask(gmsg(CLIENT, 555, "/ask narxi"), ctx))
     assert cora.bot.sent == []
+
+
+def test_group_never_answers_in_english_just_because_telegram_is_in_english(tmp_path):
+    """Skrinshot: «nimaga guruhlarga kirib inglizcha gapiryapti» — ingliz interfeysi + qisqa so'z → tojik + rus."""
+    cora, st, ctx = tbot(tmp_path)
+    m = gmsg(CLIENT, 555, "@cora_tj_bot Bito")
+    m.effective_user.language_code = "en"
+    run(cora.on_text(m, ctx))
+    t = cora.bot.sent[-1][1]
+    assert "системаи ERP" in t and "ERP-система" in t and "ERP system" not in t
+    m = gmsg(CLIENT, 555, "/start")
+    m.effective_user.language_code = "en"
+    run(cora.cmd_start(m, ctx))
+    t = cora.bot.sent[-1][1]
+    assert "Ман <b>CORA</b>" in t and "Я <b>CORA</b>" in t and "I'm" not in t
+    run(cora.on_text(gmsg(CLIENT, 556, "@cora_tj_bot how much does it cost?"), ctx))   # aniq inglizcha savol — inglizcha javob mumkin
+    assert "Packages and pricing" in cora.bot.sent[-1][1]

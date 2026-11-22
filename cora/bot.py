@@ -1043,7 +1043,7 @@ class CoraBot:
             if self.s.manager_chat_id:
                 await self._reply_here(update, context, groupchat.pick(groupchat.NOT_CONNECTED, self.s.report_lang))
             return
-        text = qa_mod.GROUP_INTRO[self._user_lang(update.effective_user)].replace("{mention}", groupchat.mention(self._bot_ident()[0]))
+        text = self._intro_text(update.effective_user)
         if manager_hint:
             text += "\n\n" + groupchat.pick(groupchat.QA_GROUP_MANAGER_HINT, self.s.report_lang)
         await self._reply_here(update, context, text)
@@ -1054,10 +1054,33 @@ class CoraBot:
         """Guruhda javob tili uchun boshlang'ich taxmin: Telegram interfeys tili (tojik UI yo'q — odatda rus)."""
         return lang_from_telegram(getattr(u, "language_code", None)) or "ru"
 
+    def _intro_text(self, u) -> str:
+        """Guruh tanishtiruvi: o'zbek/rus interfeysi bo'lsa — o'sha tilda, aks holda (ingliz interfeysi ham) TOJIK + RUS (Tojikiston bozori)."""
+        ui = lang_from_telegram(getattr(u, "language_code", None))
+        m = groupchat.mention(self._bot_ident()[0])
+        if ui in ("uz", "ru"):
+            return qa_mod.GROUP_INTRO[ui].replace("{mention}", m)
+        return qa_mod.GROUP_INTRO["tj"].replace("{mention}", m) + "\n\n" + qa_mod.GROUP_INTRO["ru"].replace("{mention}", m)
+
+    def _group_lang(self, text: str, u, staff: bool) -> Optional[str]:
+        """Guruhda javob tili: savol qaysi tilda yozilgan bo'lsa — o'sha. Aniqlanmasa: xodimlar guruhida menejer tili; mijozlar guruhida
+        o'zbek/rus interfeysi tili, aks holda None — javob TOJIK + RUS (ingliz interfeysi = inglizcha javob EMAS)."""
+        lang, _ = detect_lang(text or "", None)
+        if lang in LANGS:
+            return lang
+        if staff:
+            return self.s.report_lang if self.s.report_lang in LANGS else "uz"
+        ui = lang_from_telegram(getattr(u, "language_code", None))
+        return ui if ui in ("uz", "ru") else None
+
     @staticmethod
     def _qa_lang(text: str, fallback: str) -> str:
         lang, _ = detect_lang(text or "", fallback)
         return lang if lang in LANGS else (fallback if fallback in LANGS else "ru")
+
+    @staticmethod
+    def _two(table: Dict[str, str], lang: Optional[str]) -> str:
+        return table[lang] if lang else table["tj"] + "\n\n" + table["ru"]
 
     def _qa_markup(self, ans: "qa_mod.Answer", lang: str) -> Optional[InlineKeyboardMarkup]:
         """'Yana' (javobdan keyin) yoki 'qaysi mavzu?' (aniqlashtirish) tugmalari. Callback: qa:<til>:<yozuv id> (oq ro'yxat bilan tekshiriladi)."""
@@ -1099,7 +1122,8 @@ class CoraBot:
         if not addressed:
             if not self.s.group_auto_answer or len(q) > 300 or not qa_mod.strong_question(q) or self._replies_to_someone(m):
                 return False
-        lang = self._qa_lang(q, self.s.report_lang if staff else self._user_lang(u))
+        glang = self._group_lang(q, u, staff)
+        lang = glang or "ru"                                         # None — tojik + rus (tugmalar ruscha)
         ans = self.qa.ask(q, lang, min_score=0.0 if addressed else qa_mod.AUTO_MIN)
         if not addressed:
             if ans.kind != "answer":
@@ -1111,18 +1135,20 @@ class CoraBot:
                 return False                                        # savol emas / mavzudan tashqari — chaqiruvchi "tushunmadim" menyusini ko'rsatadi
             if not self.limiter.allow(f"qa:{u.id}") or not self._grp_gate(chat.id, "nc", 60):
                 return True
-            body = (qa_mod.OFF_TOPIC[lang] if qa_mod.is_question(q)
-                    else qa_mod.GROUP_INTRO[lang].replace("{mention}", groupchat.mention(self._bot_ident()[0])))
+            body = (self._two(qa_mod.OFF_TOPIC, glang) if qa_mod.is_question(q) else
+                    (qa_mod.GROUP_INTRO[glang].replace("{mention}", groupchat.mention(self._bot_ident()[0])) if glang else self._intro_text(u)))
             await self._reply_here(update, context, body)
             return True
         if not self.limiter.allow(f"qa:{u.id}"):
             return True
         if ans.kind == "none":
-            body = qa_mod.NO_ANSWER[lang]
             tg = qa_mod.contact_handle(self.kb)
-            if tg:
-                body += qa_mod.NO_ANSWER_GROUP[lang].replace("{tg}", tg)
+            body = "\n\n".join(qa_mod.NO_ANSWER[x] + (qa_mod.NO_ANSWER_GROUP[x].replace("{tg}", tg) if tg else "") for x in ([glang] if glang else ["tj", "ru"]))
             self._log_gap(q, lang, "staff" if staff else "group")
+        elif ans.kind == "answer" and not glang:                       # tojik + rus
+            body = "\n\n".join(a.text for a in (self.qa.render(ans.entry_id, "tj"), ans) if a)
+        elif ans.kind == "clarify" and not glang:
+            body = qa_mod.CLARIFY["tj"] + "\n" + qa_mod.CLARIFY["ru"]
         else:
             body = ans.text
         await self._reply_here(update, context, body, reply_markup=self._qa_markup(ans, lang))
@@ -1414,7 +1440,7 @@ class CoraBot:
             if self.s.groups_open:
                 # Ochiq rejim: savol-javob guruhi. Support guruhi O'ZGARMAYDI — mijozlar guruhiga lid kartalari (telefon raqamlari) tushib qolmasin.
                 self.store.log("bot", "qa_group_joined", f"chat:{cid}", {"title": clean_field(title, 80), "by_manager": manager_added})
-                intro = qa_mod.GROUP_INTRO[self._user_lang(adder)].replace("{mention}", groupchat.mention(self._bot_ident()[0]))
+                intro = self._intro_text(adder)
                 try:
                     await self._send(context.bot, cid, intro, safe_html=True)
                 except TelegramError:
@@ -1633,7 +1659,7 @@ class CoraBot:
             return
         if not q:
             if self.limiter.allow(f"qa:{u.id}"):
-                await self._reply_here(update, context, qa_mod.ASK_USAGE[self._user_lang(u)])
+                await self._reply_here(update, context, self._two(qa_mod.ASK_USAGE, self._group_lang("", u, self._staff_group(update))))
             return
         await self._group_kb(update, context, addressed=True, staff=self._staff_group(update), text=q)
 
