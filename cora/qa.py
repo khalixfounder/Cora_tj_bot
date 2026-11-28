@@ -117,7 +117,8 @@ _WEAK_RAW = ("nima nimaga nega qanday qanaqa qancha necha qaysi bormi bor mumkin
              "что как какой какая какие какое сколько есть можно работает работать работают нужно надо делать сделать хочу расскажите про подходит подойдёт "
              "кто время времени ты вы "
              "чӣ чи чанд кадом ҳаст мумкин кор мекунад мекунанд кардан лозим маълумот бораи гуед мувофиқ вақт ту "
-             "what how which there have has does can could work works need tell about me please much many use uses who suitable fit time")
+             "what how which there have has does can could work works need tell about me please much many use uses who suitable fit time "
+             "об без под так уже две три ду се get if one our out up vs will")                 # qisqa yordamchi so'zlar: "об" ≈ "ob(-havo)" kabi soxta moslik bermasin
 WEAK = {w for w in skeleton(_WEAK_RAW).split()} - STOP
 _BRAND_PREFIX = ("sistem", "tizim", "dastur", "program", "barnom")      # "tizim/система/программа/барнома" = mahsulotning o'zi
 _HOW = {w for w in skeleton("qanday qanaqa как how тавр чигуна").split()}   # "qanday qilinadi?" — yo'riqnoma (howto) so'ralmoqda

@@ -28,8 +28,8 @@ ENTRIES = [
       more=("m_pos", "m_warehouse", "m_finance"), src="site"),
 
     E("m_pos", "module",
-      "kassa, pos, kassir, kassa smenasi, smena, chek, kassa dasturi, savdo nuqtasi, kassa moduli, kassa qanday ishlaydi, "
-      "касса, пос, кассир, кассовая смена, смена, чек, кассовая программа, точка продаж, кассовый модуль, "
+      "kassa, pos, pos nima, pos bu nima, kassir, kassa smenasi, smena, chek, kassa dasturi, savdo nuqtasi, kassa moduli, kassa qanday ishlaydi, "
+      "касса, пос, что такое pos, что такое пос, pos чист, what is pos, кассир, кассовая смена, смена, чек, кассовая программа, точка продаж, кассовый модуль, "
       "хазина, пос, хазинадор, мубодила, нуқтаи фурӯш, модули хазина, "
       "pos, cash register, cashier, shift, receipt, point of sale, checkout, till, pos module",
       ("Kassa (POS)", "Касса (POS)", "Хазина (POS)", "POS / Cashier"),

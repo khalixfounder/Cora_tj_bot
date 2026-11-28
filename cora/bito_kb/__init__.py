@@ -10,12 +10,16 @@ from __future__ import annotations
 from typing import List
 
 from .about import ENTRIES as _ABOUT
+from .competitors import ENTRIES as _COMPETITORS
 from .core import Entry
+from .features import ENTRIES as _FEATURES
 from .modules import ENTRIES as _MODULES
 from .problems import ENTRIES as _PROBLEMS
+from .products import ENTRIES as _PRODUCTS
 from .sectors import ENTRIES as _SECTORS
 
-ENTRIES: List[Entry] = [*_ABOUT, *_MODULES, *_PROBLEMS, *_SECTORS]
+# products/competitors/features — «Bito analizi» hujjatidan (POS/ERP/BiOne, raqobatchilar, funksiyalar tafsiloti, e'tirozlar, lug'at)
+ENTRIES: List[Entry] = [*_ABOUT, *_PRODUCTS, *_COMPETITORS, *_MODULES, *_FEATURES, *_PROBLEMS, *_SECTORS]
 
 _ids = [e.id for e in ENTRIES]
 if len(_ids) != len(set(_ids)):                                     # takroriy id — dasturchi xatosi, darhol ko'rinsin

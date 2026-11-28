@@ -123,7 +123,25 @@ CORPUS = [
     ("agentlarni qanday nazorat qilaman", "p_agents"), ("xomashyo sarfini bilmayman", "p_raw"), ("muddati o'tgan tovarlar ko'p", "p_expiry"),
     ("keshbek qanday sozlanadi?", "h_cashback"), ("akt sverka bormi", "h_reconciliation"), ("printer va skaner mos keladimi?", "hardware"),
     ("texkartani qanday yaratamiz?", "h_techmap"), ("filialga tovar qanday jo'nataman?", "h_transfer"), ("narxni sotuvchilar o'zi o'zgartiradi", "p_prices"),
+    # «Bito analizi» hujjati: raqobatchilar, POS/ERP/BiOne, funksiyalar, e'tirozlar
+    ("Billz bilan farqi nima?", "comp_billz"), ("у нас МойСклад, чем вы лучше?", "comp_moysklad"), ("бо Billz фарқ чист?", "comp_billz"),
+    ("smartup bilan farqi", "comp_smartup"), ("odoo yoki bito?", "comp_odoo"), ("arzon kassa dasturlari bilan farqi", "comp_cheap_pos"),
+    ("raqobatchilardan farqingiz nima?", "comp_overview"), ("чем bito лучше конкурентов?", "comp_overview"),
+    ("BiOne nima?", "bione"), ("бионе что это?", "bione"), ("mijozlarim uchun ilova bormi?", "bione"), ("bione qanday ishlaydi?", "bione_owner"),
+    ("bioneda yetkazib berish bormi?", "bione_faq"), ("POS yoki ERP?", "products"), ("в чем разница между pos и erp?", "products"),
+    ("menga qaysi biri mos?", "fit_test"), ("biznesim o'ssa keyin erpga o'tsa bo'ladimi?", "growth"), ("qanday ulanaman?", "connect"),
+    ("POS nima?", "m_pos"), ("что такое POS?", "m_pos"), ("ERP nima?", "erp_crm"), ("1C ishlatamiz", "o_1c"),
+    ("o'lcham va rang bo'yicha hisob bormi?", "variants"), ("tovar tugab qolyapti", "min_stock"), ("omborda turib qolgan tovar ko'p", "unsold"),
+    ("reklama ishlayaptimi bilmayman", "lead_sources"), ("kassir chekni o'chira oladimi?", "audit_log"), ("oylik hisoblash bormi?", "salary"),
+    ("yangilanishlar pullikmi?", "updates"), ("xodimlarim o'rgana olmaydi", "o_staff"), ("sherigim bilan maslahatlashaman", "o_partner"),
+    ("kassada navbat ko'p", "p_queue"), ("ustalar ulushi qanday hisoblanadi", "mediator"), ("telefon do'konim bor", "sector_phones"),
+    ("onlayn do'kon uchun mosmi?", "sector_online"), ("o'z dasturimiz bor", "o_own_soft"), ("nechta kassa ochsa bo'ladi?", "cashdesks"),
+    ("haqiqiy tannarxni qanday bilaman?", "landed_cost"), ("buyurtma muddatlari buziladi", "p_deadlines"), ("kimga nasiya berish xavfsiz?", "health_score"),
+    ("imei kuzatuvi bormi?", "custom_fields"), ("SKU nima?", "glossary"), ("amoCRM bilan ishlaydimi?", "integrations"), ("server kerakmi?", "updates"),
 ]
+COMPETITORS = [("Billz", "comp_billz"), ("MoySklad", "comp_moysklad"), ("1C", "o_1c"), ("Smartup", "comp_smartup"), ("Regos", "comp_regos"),
+               ("Odoo", "comp_odoo"), ("mDokon", "comp_mdokon"), ("RAOS", "comp_raos"), ("PosPoint", "comp_pospoint"), ("Optimo", "comp_optimo"),
+               ("BirLiy", "comp_birliy"), ("VKassa", "comp_cheap_pos"), ("Excel", "excel_switch")]
 NEGATIVE = ["salom", "rahmat", "ok", "Dushanbe", "Rustam", "bugun ob-havo qanday?", "кто выиграл футбол вчера?", "what time is it?",
             "assalomu alaykum", "как дела?", "who won the game?"]
 
@@ -143,6 +161,23 @@ def test_retrieval_accuracy_across_languages_scripts_and_typos(tmp_path):
     assert exact / len(CORPUS) >= 0.9, (exact, clar, len(CORPUS))
     for q in NEGATIVE:                                                                   # aloqasiz gapga "javob" yo'q
         assert engine.ask(q, "uz").kind != "answer", q
+
+
+@pytest.mark.parametrize("lang,template", [("uz", "{} bilan farqi nima?"), ("ru", "чем вы лучше чем {}?"), ("uz", "bizda {} bor")])
+def test_every_competitor_from_the_bito_analysis_has_its_own_answer(tmp_path, lang, template):
+    engine = qa(tmp_path)
+    for name, eid in COMPETITORS:
+        a = engine.ask(template.format(name), lang)
+        assert a.kind == "answer" and a.entry_id == eid, (name, a.kind, a.entry_id, a.options)
+
+
+def test_competitor_answers_are_respectful_and_quote_no_prices():
+    comp = [e for e in ENTRIES if e.group == "competitor"]
+    assert len(comp) >= 12
+    for e in comp:
+        for lang, t in e.text.items():
+            assert not re.search(r"\d[\d  ]*\s*(so'm|сум|somoni|сомонӣ|сомони|\$)", t, re.I), (e.id, lang)   # raqobatchi narxi ham aytilmaydi
+            assert any(w in t.lower() for w in ("✅", "kuchli", "сильн", "қавӣ", "тавоно", "strong")), (e.id, lang)       # avval kuchli tomoni tan olinadi
 
 
 def test_unaddressed_mode_answers_only_when_very_sure(tmp_path):

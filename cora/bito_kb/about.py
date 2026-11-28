@@ -148,40 +148,60 @@ ENTRIES = [
       more=("m_crm", "modules"), src="site"),
 
     E("excel_switch", "about",
-      "excel, excelda yuritaman, exceldan o'tish, daftar, daftarda, excel yetarli, excel kifoya, nega erp, qachon erp kerak, "
-      "эксель, excel хватает, тетрадь, когда нужен erp, зачем erp если есть excel, переход с excel, эксел, "
-      "дафтар, чаро erp, кай erp лозим, excel кифоя аст, "
-      "when do i need erp, excel is enough, switch from excel, spreadsheet, notebook",
+      "excel bilan farqi, exceldan farqi, чем лучше excel, чем лучше экселя, фарқ аз excel, excel, excelda yuritaman, exceldan o'tish, daftar, daftarda, excel yetarli, excel kifoya, nega erp, qachon erp kerak, excel ishlataman, menda excel bor, daftarda yozaman, "
+      "эксель, excel хватает, тетрадь, когда нужен erp, зачем erp если есть excel, переход с excel, эксел, у меня excel, веду в тетради, "
+      "дафтар, чаро erp, кай erp лозим, excel кифоя аст, дар дафтар менависам, "
+      "when do i need erp, excel is enough, switch from excel, spreadsheet, notebook, i use excel",
       ("Excel yetmaydimi?", "Excel недостаточно?", "Excel кифоя нест?", "Is Excel enough?"),
-      "<b>Excel yoki daftar yetmay qolganda</b>\nBiznes o'sgach jadval va daftar xatoga, kechikkan hisobotga va nazoratsizlikka olib keladi: qoldiq real vaqtda ko'rinmaydi, kassir ustidan nazorat yo'q, kim nima qilgani noma'lum.\n"
-      "BITO'da kirim-chiqim hujjatlar bilan avtomatik yoziladi, qoldiq va hisobotlar doim yangi, xodimlar rollar bo'yicha ishlaydi.\n"
-      "👉 Hisobni hozir nimada yuritishingizni ayting — auditda aniq ko'rsataman.",
-      "<b>Когда Excel или тетрадь уже не справляются</b>\nС ростом бизнеса таблицы и тетради приводят к ошибкам, запоздалым отчётам и потере контроля: остатки не видны в реальном времени, нет контроля над кассиром, неизвестно, кто что делал.\n"
-      "В BITO приход и расход записываются документами автоматически, остатки и отчёты всегда актуальны, сотрудники работают по ролям.\n"
-      "👉 Напишите, в чём вы ведёте учёт сейчас — покажу на аудите конкретно.",
-      "<b>Вақте ки Excel ё дафтар намерасад</b>\nБо рушди тиҷорат ҷадвал ва дафтар ба хатогӣ, ҳисоботи дер ва аз даст рафтани назорат оварда мерасонад: бақия дар вақти воқеӣ намоён нест, хазинадор назорат намешавад, маълум нест, ки кӣ чӣ кардааст.\n"
-      "Дар BITO воридот ва содирот бо ҳуҷҷат худкор сабт мешавад, бақия ва ҳисоботҳо ҳамеша наванд, кормандон аз рӯи нақшҳо кор мекунанд.\n"
-      "👉 Нависед, ки ҳоло ҳисобро дар чӣ мебаред — дар аудит мушаххас нишон медиҳам.",
-      "<b>When Excel or a notebook is not enough</b>\nAs a business grows, spreadsheets and notebooks lead to mistakes, late reports and lost control: stock is not visible in real time, cashiers are not controlled, nobody knows who did what.\n"
-      "In BITO receipts and issues are recorded automatically by documents, stock and reports are always current, and staff work by roles.\n"
-      "👉 Tell me what you use now — I will show it concretely in the audit.",
-      more=("p_manual", "migration", "trial_demo"), src="site"),
+      "<b>Excel yoki daftar yetmay qolganda</b>\nExcel'da hisob yuritayotganingiz yaxshi — demak tartibni qadrlaysiz. Lekin Excel kecha qaysi smenada kamomad chiqqanini, "
+      "qaysi tovar 3 oydan beri sotilmayotganini, kim nasiyani o'tkazib yuborganini aytmaydi.\n"
+      "• Excel'da bir vaqtda bitta odam ishlaydi — BITO'da kassirlar va omborchi bir vaqtda.\n• Faylni ochgan har kim tannarx va foydani ko'radi — BITO'da rollar bor.\n"
+      "• Qatorni kim o'chirgani noma'lum — BITO'da amallar tarixi bor.\n• Fayl buziladi yoki kompyuter bilan yo'qoladi — BITO bulutda.\n"
+      "• Excel o'zi ogohlantirmaydi — BITO tovar tugashi va qarz muddati haqida o'zi aytadi.\n"
+      "Daftarda ham nasiya yo'qoladi. BITO telefonda ishlaydi, Excel ro'yxatingizni tizimga yuklab beramiz.\n👉 Hisobni hozir nimada yuritasiz — auditda aniq ko'rsataman.",
+      "<b>Когда Excel или тетрадь уже не справляются</b>\nХорошо, что вы ведёте учёт в Excel — значит, цените порядок. Но Excel не скажет, в какую смену вчера была недостача, "
+      "какой товар не продаётся 3 месяца и кто пропустил платёж по рассрочке.\n"
+      "• В Excel одновременно работает один человек — в BITO кассиры и кладовщик одновременно.\n• Кто открыл файл, видит себестоимость и прибыль — в BITO есть роли.\n"
+      "• Неизвестно, кто удалил строку — в BITO есть история действий.\n• Файл ломается или пропадает вместе с компьютером — BITO в облаке.\n"
+      "• Excel сам не предупреждает — BITO сам сообщит, что товар заканчивается или подошёл срок долга.\n"
+      "В тетради долги тоже теряются. BITO работает на телефоне, а ваш список из Excel мы загрузим в систему.\n👉 Напишите, в чём ведёте учёт сейчас — покажу на аудите конкретно.",
+      "<b>Вақте ки Excel ё дафтар намерасад</b>\nХуб аст, ки ҳисобро дар Excel мебаред — пас тартибро қадр мекунед. Аммо Excel намегӯяд, ки дирӯз дар кадом смена камомад шуд, "
+      "кадом мол 3 моҳ боз фурӯхта намешавад ва кӣ пардохти насияро гузаронд.\n"
+      "• Дар Excel дар як вақт як нафар кор мекунад — дар BITO хазинадорон ва анбордор якҷоя.\n• Ҳар кӣ файлро кушояд, арзиши аслӣ ва фоидаро мебинад — дар BITO нақшҳо ҳаст.\n"
+      "• Маълум нест, ки сатрро кӣ нест кард — дар BITO таърихи амалҳо ҳаст.\n• Файл вайрон мешавад ё бо компютер гум мешавад — BITO дар абр аст.\n"
+      "• Excel худаш огоҳ намекунад — BITO дар бораи тамом шудани мол ва мӯҳлати қарз худаш мегӯяд.\n"
+      "Дар дафтар ҳам насия гум мешавад. BITO дар телефон кор мекунад, рӯйхати Excel-и шуморо ба система бор мекунем.\n👉 Нависед, ки ҳоло ҳисобро дар чӣ мебаред — дар аудит мушаххас нишон медиҳам.",
+      "<b>When Excel or a notebook is not enough</b>\nIt's good that you keep records in Excel — you value order. But Excel won't tell you which shift had a shortage yesterday, "
+      "which item hasn't sold for 3 months, or who missed an instalment.\n"
+      "• In Excel one person works at a time — in BITO cashiers and the storekeeper work at once.\n• Anyone who opens the file sees cost and profit — BITO has roles.\n"
+      "• Nobody knows who deleted a row — BITO keeps an action history.\n• The file breaks or is lost with the computer — BITO is in the cloud.\n"
+      "• Excel never warns you — BITO tells you when stock runs low or a debt is due.\n"
+      "Notebooks lose debts too. BITO works on a phone, and we load your Excel list into the system.\n👉 Tell me what you use now — I will show it concretely in the audit.",
+      more=("p_manual", "migration", "audit_log")),
 
     E("platforms", "about",
-      "qaysi qurilmada, qurilma, telefon, telefonda, telefonda ishlaydi, telefonda ishlaydimi, kompyuter, kompyuterda, planshet, planshetda, mobil ilova, ilova, app, ios, android, iphone, web, veb, brauzer, windows, "
+      "qaysi qurilmada, qurilma, telefon, telefonda, telefonda ishlaydi, telefonda ishlaydimi, kompyuter, kompyuterda, planshet, planshetda, mobil ilova, ilova, app, ios, android, iphone, web, veb, brauzer, windows, mac, linux, "
       "на каком устройстве, устройство, телефон, на телефоне, компьютер, на компьютере, планшет, мобильное приложение, приложение, веб, браузер, "
       "дар кадом дастгоҳ, барномаи мобилӣ, барнома, "
       "which device, mobile app, phone, tablet, computer, browser, web version, desktop",
       ("Qaysi qurilmalarda?", "На каких устройствах?", "Дар кадом дастгоҳҳо?", "Which devices?"),
-      "<b>Qaysi qurilmalarda ishlaydi?</b>\nBITO — veb va mobil ilovalar to'plami: telefon, kompyuter yoki planshetdan foydalanasiz. iPhone va iPad uchun App Store'da «Bito 2.0» ilovasi bor.\n"
-      "Sizning jihozingizda (masalan, Android yoki Windows) ishlashini mutaxassis tasdiqlaydi.",
-      "<b>На каких устройствах работает?</b>\nBITO — набор веб- и мобильных приложений: пользуетесь с телефона, компьютера или планшета. Для iPhone и iPad в App Store есть приложение «Bito 2.0».\n"
-      "Работу на вашей технике (например, Android или Windows) подтвердит специалист.",
-      "<b>Дар кадом дастгоҳҳо кор мекунад?</b>\nBITO — маҷмӯи барномаҳои веб ва мобилӣ: аз телефон, компютер ё планшет истифода мебаред. Барои iPhone ва iPad дар App Store барномаи «Bito 2.0» ҳаст.\n"
-      "Кор кардан дар дастгоҳи шумо (масалан, Android ё Windows)-ро мутахассис тасдиқ мекунад.",
-      "<b>Which devices does it run on?</b>\nBITO is a set of web and mobile apps: use it from a phone, computer or tablet. For iPhone and iPad there is the “Bito 2.0” app in the App Store.\n"
-      "A specialist will confirm it on your own equipment (for example Android or Windows).",
-      more=("offline", "hardware", "languages"), src="site"),
+      "<b>Qaysi qurilmalarda ishlaydi?</b>\n💻 Kompyuter (Windows, Mac, Linux) — brauzer orqali, hech narsa o'rnatish shart emas.\n"
+      "📱 Telefon va planshet (Android, iOS) — «Bito 2.0» ilovasi: telefon kassa ham bo'ladi, hisobotlar ham ko'rinadi.\n"
+      "🔌 Shtrix-kod skaneri (USB yoki Bluetooth), chek va etiketka printeri, tarozi ulanadi.\n"
+      "Yangi qimmat jihoz olish shart emas — mavjud kompyuter yoki planshetingiz ham ishlaydi. Jihoz modellarini mutaxassis tasdiqlaydi.",
+      "<b>На каких устройствах работает?</b>\n💻 Компьютер (Windows, Mac, Linux) — через браузер, ничего устанавливать не нужно.\n"
+      "📱 Телефон и планшет (Android, iOS) — приложение «Bito 2.0»: телефон становится и кассой, и отчётами.\n"
+      "🔌 Подключаются сканер штрихкодов (USB или Bluetooth), чековый и этикеточный принтер, весы.\n"
+      "Покупать новое дорогое оборудование не обязательно — подойдёт ваш компьютер или планшет. Модели оборудования подтвердит специалист.",
+      "<b>Дар кадом дастгоҳҳо кор мекунад?</b>\n💻 Компютер (Windows, Mac, Linux) — тавассути браузер, ҳеҷ чиз насб кардан лозим нест.\n"
+      "📱 Телефон ва планшет (Android, iOS) — барномаи «Bito 2.0»: телефон ҳам хазина мешавад, ҳам ҳисоботҳо намоён мешаванд.\n"
+      "🔌 Сканери штрих-код (USB ё Bluetooth), принтери чек ва этикетка, тарозу пайваст мешаванд.\n"
+      "Харидани таҷҳизоти нави гарон шарт нест — компютер ё планшети мавҷудаи шумо ҳам кор мекунад. Моделҳои таҷҳизотро мутахассис тасдиқ мекунад.",
+      "<b>Which devices does it run on?</b>\n💻 Computer (Windows, Mac, Linux) — in the browser, nothing to install.\n"
+      "📱 Phone and tablet (Android, iOS) — the “Bito 2.0” app: the phone becomes a till and shows reports.\n"
+      "🔌 Barcode scanners (USB or Bluetooth), receipt and label printers and scales connect.\n"
+      "No need to buy expensive new equipment — your current computer or tablet works. A specialist will confirm device models.",
+      more=("offline", "hardware", "bione")),
 
     E("offline", "about",
       "internet yo'q, internet o'chsa, internet bo'lmasa, oflayn, offline, internetsiz, tarmoq yo'q, internet uzilsa, "
@@ -232,20 +252,32 @@ ENTRIES = [
       more=("cases", "where"), src="site"),
 
     E("integrations", "about",
-      "integratsiya, api, webhook, boshqa dastur bilan, 1c bilan ulash, onlayn do'kon, marketpleys, to'lov tizimi, ulash, ulanadimi, "
-      "интеграция, апи, вебхук, с 1с, интернет магазин, маркетплейс, платёжная система, подключить, "
-      "интегратсия, ба барномаҳои дигар пайваст, мағозаи онлайн, низоми пардохт, "
-      "integration, integrations, connect, with 1c, online store, marketplace, payment system, webhooks",
-      ("Integratsiyalar", "Интеграции", "Интегратсияҳо", "Integrations"),
-      "<b>Integratsiyalar</b>\nBITO'da API, webhook va integratsiya imkoniyatlari bor — dasturchilar uchun hujjatlar docs.bito.uz da. Rasmiy sayt «ko'plab xizmatlar bilan integratsiya» deydi, lekin aniq ro'yxatni (to'lov tizimlari, 1C, onlayn do'kon...) bermaydi.\n"
-      "👉 Qaysi tizim bilan ulash kerakligini ayting — mutaxassis imkoniyatni tasdiqlaydi.",
-      "<b>Интеграции</b>\nУ BITO есть API, webhook и интеграции — документация для разработчиков на docs.bito.uz. Официальный сайт говорит об интеграции «с множеством сервисов», но точный список (платёжные системы, 1С, интернет-магазин...) не приводит.\n"
-      "👉 Напишите, с какой системой нужна связка — специалист подтвердит возможность.",
-      "<b>Интегратсияҳо</b>\nДар BITO API, webhook ва интегратсияҳо ҳаст — ҳуҷҷатҳо барои барномасозон дар docs.bito.uz. Сайти расмӣ дар бораи интегратсия «бо хидматҳои зиёд» мегӯяд, аммо рӯйхати дақиқ (низомҳои пардохт, 1C, мағозаи онлайн...)-ро намедиҳад.\n"
-      "👉 Нависед, бо кадом система пайвастшавӣ лозим аст — мутахассис имкониятро тасдиқ мекунад.",
-      "<b>Integrations</b>\nBITO has an API, webhooks and integrations — developer docs are at docs.bito.uz. The official site speaks of integration “with a long list of services” but does not publish the exact list (payment systems, 1C, online store...).\n"
-      "👉 Tell me which system you need to connect — a specialist will confirm it.",
-      more=("export", "tg_bots"), src="site"),
+      "integratsiya, integratsiyalar, api, ochiq api, webhook, vidjet, amocrm, amo crm, oauth, endpoint, boshqa dastur bilan, 1c bilan ulash, sayt bilan ulash, marketpleys, to'lov tizimi, ulash, ulanadimi, "
+      "интеграция, апи, открытый api, вебхук, виджет, амосрм, с 1с, связать с сайтом, маркетплейс, платёжная система, подключить, "
+      "интегратсия, api-и кушода, ба барномаҳои дигар пайваст, пайваст бо сайт, низоми пардохт, "
+      "integration, integrations, open api, connect, with 1c, connect my website, marketplace, payment system, webhooks",
+      ("Integratsiyalar va API", "Интеграции и API", "Интегратсияҳо ва API", "Integrations and API"),
+      "<b>Integratsiyalar va API</b>\nBITO yopiq dastur emas:\n• Ochiq API — 464 endpoint: tovarlar, mijozlar, savdo, ombor, moliya, ishlab chiqarish, hisobotlar. Hujjatlar: docs.bito.uz.\n"
+      "• Avtorizatsiya OAuth 2.0 — har bir ulanish o'z tokeniga ega.\n"
+      "• Webhook — ma'lumot o'zgarganda xabar keladi; vidjetlar — tashqi dastur BITO paneli ichida ko'rinadi; tekshiruvdan o'tgan integratsiyalar marketpleysda chiqadi.\n"
+      "• Tayyor: amoCRM, Telegram-botlar (mijoz va ta'minotchi uchun), xaridorlar ilovasi BiOne.\n"
+      "Sizda sayt, CRM yoki boshqa dastur bo'lsa — BITO ular bilan ma'lumot almashadi.\n👉 To'lov tizimi, soliq yoki boshqa ulanishni mutaxassis tasdiqlaydi.",
+      "<b>Интеграции и API</b>\nBITO — не закрытая программа:\n• Открытый API — 464 эндпоинта: товары, клиенты, продажи, склад, финансы, производство, отчёты. Документация: docs.bito.uz.\n"
+      "• Авторизация OAuth 2.0 — у каждого подключения свой токен.\n"
+      "• Webhook — уведомление при изменении данных; виджеты — внешняя программа показывается внутри панели BITO; проверенные интеграции выходят в маркетплейсе.\n"
+      "• Готовые: amoCRM, Telegram-боты (для клиентов и поставщиков), приложение для покупателей BiOne.\n"
+      "Если у вас есть сайт, CRM или другая программа — BITO обменивается с ними данными.\n👉 Платёжную систему, налоговую или другую связку подтвердит специалист.",
+      "<b>Интегратсияҳо ва API</b>\nBITO барномаи пӯшида нест:\n• API-и кушода — 464 endpoint: молҳо, муштариён, фурӯш, анбор, молия, истеҳсолот, ҳисоботҳо. Ҳуҷҷатҳо: docs.bito.uz.\n"
+      "• Авторизатсия OAuth 2.0 — ҳар пайвастшавӣ токени худро дорад.\n"
+      "• Webhook — ҳангоми тағйири маълумот огоҳинома меояд; виҷетҳо — барномаи берунӣ дар дохили панели BITO намоён мешавад; интегратсияҳои санҷидашуда дар маркетплейс мебароянд.\n"
+      "• Тайёр: amoCRM, ботҳои Telegram (барои муштариён ва таъминкунандагон), барномаи харидорон BiOne.\n"
+      "Агар сайт, CRM ё барномаи дигар дошта бошед — BITO бо онҳо маълумот мубодила мекунад.\n👉 Низоми пардохт, андоз ё пайвасти дигарро мутахассис тасдиқ мекунад.",
+      "<b>Integrations and API</b>\nBITO is not a closed program:\n• Open API — 464 endpoints: products, customers, sales, warehouse, finance, production, reports. Docs: docs.bito.uz.\n"
+      "• OAuth 2.0 authorisation — each connection has its own token.\n"
+      "• Webhooks notify you when data changes; widgets show an external app inside the BITO panel; reviewed integrations appear in the marketplace.\n"
+      "• Ready-made: amoCRM, Telegram bots (for customers and suppliers), the BiOne shopper app.\n"
+      "If you have a website, CRM or other software, BITO exchanges data with it.\n👉 A specialist will confirm payment-system, tax or other connections.",
+      more=("export", "tg_bots", "bione")),
 
     E("export", "about",
       "eksport, excelga chiqarish, xlsx, xls, hisobotni yuklab olish, ma'lumotni yuklash, hujjatni chiqarish, "
@@ -438,11 +470,15 @@ ENTRIES = [
       "мӯҳлати ҷорӣ, чанд вақт мегирад, насб, оғози кор, мӯҳлат, чанд рӯз, "
       "implementation time, how long to implement, setup time, how long does it take, launch time, go live, timeline",
       ("Joriy etish muddati", "Сроки внедрения", "Мӯҳлати ҷорӣ", "Implementation time"),
-      "<b>Joriy etish muddati</b>\n⏱ Muddat biznes hajmi va kerakli modullarga bog'liq (rasmiy FAQ ham aniq muddat bermaydi: «kompaniya hajmiga qarab»). Aniq muddatni mutaxassis demo'da aytadi.",
-      "<b>Сроки внедрения</b>\n⏱ Срок зависит от размера бизнеса и нужных модулей (официальный FAQ тоже не даёт точного срока: «зависит от размера компании»). Точный срок назовёт специалист на демо.",
-      "<b>Мӯҳлати ҷорӣ намудан</b>\n⏱ Мӯҳлат аз ҳаҷми тиҷорат ва модулҳои лозим вобаста аст (FAQ-и расмӣ ҳам мӯҳлати дақиқ намедиҳад: «аз рӯи ҳаҷми ширкат»). Мӯҳлати дақиқро мутахассис дар намоиш мегӯяд.",
-      "<b>Implementation time</b>\n⏱ It depends on the business size and the modules you need (the official FAQ also gives no exact time: “depends on company size”). A specialist will name the exact time at the demo.",
-      more=("migration", "price"), dyn="timeline"),
+      "<b>Joriy etish muddati</b>\n⏱ Odatda: Bito POS — 1–3 kun; Bito ERP — biznes hajmiga qarab 1–4 hafta; xaridorlar ilovasi BiOne do'kon ulangach darhol ishlaydi.\n"
+      "Mutaxassis akkauntni biznesingizga moslab topshiradi: tovarlar, filiallar, kassalar, xodimlar, to'lov turlari. Aniq muddatni auditdan keyin aytadi.",
+      "<b>Сроки внедрения</b>\n⏱ Обычно: Bito POS — 1–3 дня; Bito ERP — 1–4 недели в зависимости от размера бизнеса; приложение для покупателей BiOne работает сразу после подключения магазина.\n"
+      "Специалист настраивает аккаунт под ваш бизнес: товары, филиалы, кассы, сотрудники, виды оплаты. Точный срок назовёт после аудита.",
+      "<b>Мӯҳлати ҷорӣ намудан</b>\n⏱ Одатан: Bito POS — 1–3 рӯз; Bito ERP — вобаста ба ҳаҷми тиҷорат 1–4 ҳафта; барномаи харидорон BiOne баъди пайваст шудани мағоза дарҳол кор мекунад.\n"
+      "Мутахассис аккаунтро ба тиҷорати шумо мутобиқ карда месупорад: молҳо, филиалҳо, хазинаҳо, кормандон, намудҳои пардохт. Мӯҳлати дақиқро баъди аудит мегӯяд.",
+      "<b>Implementation time</b>\n⏱ Usually: Bito POS — 1–3 days; Bito ERP — 1–4 weeks depending on business size; the BiOne shopper app works as soon as the shop is connected.\n"
+      "A specialist sets up the account for your business: products, branches, cash desks, staff, payment types. The exact time is given after the audit.",
+      more=("connect", "migration", "price"), dyn="timeline"),
 
     E("fiscal", "admin",
       "soliq, fiskal, fiskal kassa, soliq hisoboti, qqs, soliq bilan integratsiya, soliq qo'mitasi, soliq to'lash, "
@@ -510,20 +546,32 @@ ENTRIES = [
       more=("price", "modular", "trial_demo")),
 
     E("o_1c", "objection",
-      "1c bor, 1c da ishlayman, 1c dan farqi, 1c yaxshi, 1c bilan solishtirish, 1c dan qanday farq qiladi, "
-      "у меня 1с, чем лучше 1с, отличие от 1с, мы работаем в 1с, 1с или bito, сравнение с 1с, "
-      "ман 1c дорам, аз 1c фарқ, фарқи бо 1c, "
+      "1c bor, 1c da ishlayman, 1c dan farqi, 1c yaxshi, 1c bilan solishtirish, 1c dan qanday farq qiladi, 1c ishlataman, 1c ishlatamiz, "
+      "у меня 1с, чем лучше 1с, отличие от 1с, мы работаем в 1с, 1с или bito, сравнение с 1с, у нас 1с, "
+      "ман 1c дорам, аз 1c фарқ, фарқи бо 1c, 1c истифода мебарам, "
       "i have 1c, difference from 1c, we use 1c, 1c vs bito, compare with 1c",
       ("1C bilan farqi", "Отличие от 1С", "Фарқ аз 1C", "vs 1C"),
-      "<b>1C bilan solishtirish</b>\nBoshqa tizimni yomonlamayman — faqat faktlar: BITO veb va mobil (telefon, planshet, kompyuter), modulli (kerakli qismini yoqasiz) va onlayn/oflayn rejimini rasmiy sayt ta'kidlaydi. "
-      "1C'dan ma'lumot ko'chirish «Biznes» paketida ko'zda tutilgan.\nQaysi funksiya siz uchun muhim — ayting, shu bo'yicha solishtiramiz.",
-      "<b>Сравнение с 1С</b>\nДругие системы не критикую — только факты: официальный сайт подчёркивает, что BITO веб и мобильный (телефон, планшет, компьютер), модульный (включаете нужную часть) и работает онлайн/офлайн. "
-      "Перенос данных из 1С предусмотрен в пакете «Бизнес».\nНапишите, какие функции важны именно вам — сравним по ним.",
-      "<b>Муқоиса бо 1C</b>\nСистемаҳои дигарро бад намегӯям — танҳо далелҳо: сайти расмӣ таъкид мекунад, ки BITO веб ва мобилӣ (телефон, планшет, компютер), модулӣ (қисми лозимиро фаъол мекунед) ва онлайн/офлайн кор мекунад. "
-      "Интиқоли маълумот аз 1C дар пакети «Бизнес» пешбинӣ шудааст.\nНависед, кадом функсияҳо барои шумо муҳиманд — аз рӯи онҳо муқоиса мекунем.",
-      "<b>Comparing with 1C</b>\nI do not badmouth other systems — only facts: the official site stresses that BITO is web and mobile (phone, tablet, computer), modular (you switch on the part you need) and works online/offline. "
-      "Data migration from 1C is part of the “Business” package direction.\nTell me which functions matter to you and we will compare on those.",
-      more=("migration", "o_competitor", "trial_demo"), src="site"),
+      "<b>BITO va 1C</b>\n✅ <b>1C kuchli tomoni:</b> buxgalteriya va soliq hisoboti.\n🚀 <b>BITO ustunligi — boshqaruv hisobida:</b>\n"
+      "• Bulutda: server kerak emas; yangilanishlar bepul va avtomatik (1C'da — pullik xizmat yoki dasturchi).\n"
+      "• Joriy qilish — kunlardan 4 haftagacha (1C'da — haftalardan oylargacha).\n"
+      "• Telefonda to'liq ishlaydi; o'zgartirish sozlamalar va API orqali, dasturchisiz.\n• Kassir bir kunda o'rganadi.\n"
+      "💬 «1C'ni buxgalter uchun qoldiring. Rahbar, kassir va omborchi uchun — BITO: telefonda, real vaqtda, dasturchisiz.» Ma'lumotlarni 1C'dan ko'chirib beramiz.",
+      "<b>BITO и 1С</b>\n✅ <b>Сильная сторона 1С:</b> бухгалтерия и налоговая отчётность.\n🚀 <b>Преимущества BITO — в управленческом учёте:</b>\n"
+      "• В облаке: сервер не нужен; обновления бесплатные и автоматические (в 1С — платные услуги или программист).\n"
+      "• Внедрение — от нескольких дней до 4 недель (в 1С — от недель до месяцев).\n"
+      "• Полноценно работает на телефоне; изменения через настройки и API, без программиста.\n• Кассир осваивает за один день.\n"
+      "💬 «Оставьте 1С бухгалтеру. Руководителю, кассиру и кладовщику — BITO: в телефоне, в реальном времени, без программиста.» Данные из 1С перенесём.",
+      "<b>BITO ва 1C</b>\n✅ <b>Тарафи қавии 1C:</b> баҳисобгирӣ ва ҳисоботи андоз.\n🚀 <b>Бартарии BITO — дар ҳисоби идоракунӣ:</b>\n"
+      "• Дар абр: сервер лозим нест; навсозиҳо ройгон ва худкор (дар 1C — хизмати пулакӣ ё барномасоз).\n"
+      "• Ҷорӣ намудан — аз чанд рӯз то 4 ҳафта (дар 1C — аз ҳафтаҳо то моҳҳо).\n"
+      "• Дар телефон пурра кор мекунад; тағйирот тавассути танзимот ва API, бе барномасоз.\n• Хазинадор дар як рӯз меомӯзад.\n"
+      "💬 «1C-ро барои муҳосиб гузоред. Барои роҳбар, хазинадор ва анбордор — BITO: дар телефон, дар вақти воқеӣ, бе барномасоз.» Маълумотро аз 1C интиқол медиҳем.",
+      "<b>BITO vs 1C</b>\n✅ <b>1C strengths:</b> accounting and tax reporting.\n🚀 <b>BITO advantages — in management accounting:</b>\n"
+      "• Cloud: no server; free automatic updates (in 1C — paid services or a programmer).\n"
+      "• Implementation from a few days to 4 weeks (1C — weeks to months).\n"
+      "• Works fully on a phone; changes via settings and API, no programmer.\n• A cashier learns it in one day.\n"
+      "💬 “Keep 1C for your accountant. For the owner, cashiers and storekeeper — BITO: on the phone, in real time, no programmer.” We migrate your data from 1C.",
+      more=("migration", "comp_overview", "trial_demo")),
 
     E("o_think", "objection",
       "o'ylab ko'raman, keyinroq, hozir emas, vaqtim yo'q, hozir kerak emas, keyin gaplashamiz, "
@@ -542,18 +590,22 @@ ENTRIES = [
       more=("trial_demo", "price")),
 
     E("o_competitor", "objection",
-      "boshqa dastur yaxshiroq, raqobatchilar, iiko, poster, smartup, moysklad, boshqa tizim bilan farqi, boshqa dasturlar, boshqa erp, "
-      "другие программы, конкуренты, чем лучше конкурентов, iiko, poster, мойсклад, другая система, другие erp, "
-      "барномаҳои дигар, рақибон, фарқи бо дигар, системаи дигар, "
-      "other software, competitors, compare with other systems, vs other erp, alternatives, versus",
+      "boshqa dastur yaxshiroq, boshqa tizim bilan farqi, boshqa dasturlar, boshqa erp, boshqa dastur ishlataman, iiko, poster, "
+      "другие программы, другая программа лучше, другая система, другие erp, iiko, poster, "
+      "барномаҳои дигар, барномаи дигар беҳтар, системаи дигар, "
+      "other software, other program is better, another system, vs other erp, alternatives",
       ("Boshqa tizimlar bilan", "Сравнение с другими", "Муқоиса бо дигарон", "Vs other systems"),
-      "<b>Boshqa tizimlar bilan solishtirish</b>\nRaqobatchilarni yomonlamayman. Solishtirish faqat faktlar bo'yicha: sizga kerakli funksiyalar (kassa, ombor, nasiya, ishlab chiqarish...), jihozlar, narx va joriy etish muddati. "
-      "Qaysi tizim bilan solishtiryapsiz va nima muhim — ayting, mutaxassis aniq taqqoslab beradi.",
-      "<b>Сравнение с другими системами</b>\nКонкурентов не критикую. Сравнивать нужно по фактам: нужные вам функции (касса, склад, рассрочка, производство...), оборудование, цена и срок внедрения. "
-      "Скажите, с какой системой сравниваете и что важно — специалист сравнит предметно.",
-      "<b>Муқоиса бо системаҳои дигар</b>\nРақибонро бад намегӯям. Муқоиса бояд аз рӯи далелҳо бошад: функсияҳои лозими шумо (хазина, анбор, насия, истеҳсолот...), таҷҳизот, нарх ва мӯҳлати ҷорӣ намудан. "
-      "Нависед, бо кадом система муқоиса мекунед ва чӣ муҳим аст — мутахассис мушаххас муқоиса мекунад.",
-      "<b>Comparing with other systems</b>\nI do not badmouth competitors. A comparison should rest on facts: the functions you need (POS, warehouse, instalments, production...), equipment, price and implementation time. "
-      "Tell me which system you compare with and what matters — a specialist will compare concretely.",
-      more=("o_1c", "trial_demo", "price")),
+      "<b>Boshqa tizimlar bilan solishtirish</b>\nRaqobatchilarni yomonlamayman — avval ularning kuchli tomonini tan olaman, keyin faktlar.\n"
+      "BITO'ning asosiy farqi: bitta platformada kassa (POS), to'liq ERP va xaridorlar ilovasi BiOne — biznes o'sganda dasturni almashtirmaysiz, ma'lumotlarni ko'chirib beramiz.\n"
+      "Batafsil solishtiruv bor: Billz, MoySklad, 1C, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy. Qaysi dastur bilan solishtiraylik?",
+      "<b>Сравнение с другими системами</b>\nКонкурентов не критикую — сначала признаю их сильные стороны, потом факты.\n"
+      "Главное отличие BITO: в одной платформе касса (POS), полноценная ERP и приложение для покупателей BiOne — при росте бизнеса программу менять не нужно, данные перенесём.\n"
+      "Есть подробные сравнения: Billz, МойСклад, 1С, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy. С какой программой сравним?",
+      "<b>Муқоиса бо системаҳои дигар</b>\nРақибонро бад намегӯям — аввал тарафи қавии онҳоро эътироф мекунам, баъд далелҳо.\n"
+      "Фарқи асосии BITO: дар як платформа хазина (POS), ERP-и пурра ва барномаи харидорон BiOne — ҳангоми рушди тиҷорат барномаро иваз намекунед, маълумотро интиқол медиҳем.\n"
+      "Муқоисаи муфассал ҳаст: Billz, MoySklad, 1C, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy. Бо кадом барнома муқоиса кунем?",
+      "<b>Comparing with other systems</b>\nI don't badmouth competitors — first I acknowledge their strengths, then the facts.\n"
+      "BITO's main difference: one platform with a POS, a full ERP and the BiOne shopper app — you don't switch software as you grow, and we migrate your data.\n"
+      "Detailed comparisons are available: Billz, MoySklad, 1C, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy. Which one shall we compare?",
+      more=("comp_overview", "o_1c", "comp_cheap_pos")),
 ]
