@@ -2,6 +2,7 @@
 tojik+rus boshlanish, @username va WhatsApp havolasi. Hammasi foydalanuvchi skrinshotlaridagi holatlar asosida."""
 import asyncio
 import dataclasses
+import datetime as dt
 import time
 from types import SimpleNamespace as NS
 
@@ -252,6 +253,23 @@ def test_done_without_claim_claims_automatically_and_reject_shows_reasons_in_the
     assert st.db.execute("SELECT reason FROM outcomes").fetchone()["reason"] == "price"
     run(cora.on_callback(cb_update(f"mg:pend:{cid}", msg_id=mid), ctx))                  # rad etilgan lid ham qaytariladi
     assert st.conv(cid)["lead_status"] == "pending" and st.conv(cid)["status"] == "reported"
+
+
+def test_old_card_button_never_touches_a_new_conversation_with_the_same_number(tmp_path):
+    """Baza tozalangach (yoki suhbat o'chirilgach) raqamlar #1 dan qayta boshlanadi: eski kartaning tugmasi yangi mijozga tegmasin."""
+    cora, st, ctx = tbot(tmp_path)
+    cid = make_lead(st)
+    run(cora.do_report(cid))
+    mid, created = st.conv(cid)["report_msg_id"], st.conv(cid)["created"]
+    old = cb_update(f"mg:done:{cid}", msg_id=mid)
+    old.callback_query.message.date = dt.datetime.fromtimestamp(created - 86400, dt.timezone.utc)     # karta suhbatdan 1 kun OLDIN
+    run(cora.on_callback(old, ctx))
+    assert st.conv(cid)["lead_status"] == "pending" and not st.conv(cid)["manager_id"]
+    assert "eskirgan" in cb_update.answers[-1][0][0]
+    fresh = cb_update(f"mg:done:{cid}", msg_id=mid)
+    fresh.callback_query.message.date = dt.datetime.fromtimestamp(created + 5, dt.timezone.utc)       # o'z kartasi: odatdagidek ishlaydi
+    run(cora.on_callback(fresh, ctx))
+    assert st.conv(cid)["lead_status"] == "done"
 
 
 def test_partial_card_is_replaced_by_the_final_one_so_one_card_remains(tmp_path):

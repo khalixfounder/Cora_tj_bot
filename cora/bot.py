@@ -56,6 +56,7 @@ MAX_FILE = 8 * 1024 * 1024
 MAX_PHOTO = 5 * 1024 * 1024
 DOC_EXT = (".xlsx", ".xlsm", ".csv", ".txt")
 MG_ACTIONS = {"claim", "join", "ask", "rej", "rr", "kp", "kps", "done", "pend", "back", "show", "cont", "later"}
+STALE_CARD_SKEW = 600       # s: karta suhbatdan shuncha OLDIN yuborilgan bo'lsa — eski karta (Mac/Telegram soat farqiga zaxira bilan)
 REJECT_REASONS = {"price", "unfit", "spam", "other"}
 AN_PERIODS = ("today", "7", "30", "all", "pending")
 NOTIFY_MODES = ("all", "a", "q")                  # 🔔 hammasi ovozli · 🟢 faqat A-lid/operator ovozli · 🌙 hammasi ovozsiz
@@ -2430,6 +2431,12 @@ class CoraBot:
         who = clean_field(q.from_user.full_name, 60)
         if not cv or not ct:
             return await q.answer("conv topilmadi", show_alert=True)
+        sent = getattr(q.message, "date", None)
+        if isinstance(sent, dt.datetime) and sent.timestamp() < (cv.get("created") or 0) - STALE_CARD_SKEW:
+            # karta bu suhbatdan OLDIN yuborilgan: raqam qayta ishlatilgan (baza tozalangan / suhbat o'chirilgan) — boshqa mijozga tegmasin
+            self.store.log("security", "stale_card_button", f"user:{q.from_user.id}", {"conv": conv_id})
+            await self._fire(q.edit_message_reply_markup(None))
+            return await q.answer("⌛ Bu karta eskirgan — amal bajarilmadi", show_alert=True)
         mchat, mmsg = q.message.chat_id, q.message.message_id
         self.store.log(f"manager:{q.from_user.id}", f"mg_{action}", str(conv_id))
 
