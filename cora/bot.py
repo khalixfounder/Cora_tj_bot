@@ -1663,7 +1663,7 @@ class CoraBot:
         self.store.add_message(cv["id"], "assistant", text)
         rows = [[InlineKeyboardButton(tr("btn_start", "tj"), callback_data="go:tj"),         # 🚀 Шурӯъ (тоҷикӣ) | 🚀 Начнём (русский)
                  InlineKeyboardButton(tr("btn_start", "ru"), callback_data="go:ru")],
-                [InlineKeyboardButton(lbl, callback_data=f"lang:{code}") for code, lbl in LANG_BUTTONS[2:]],       # O'zbekcha | English
+                [InlineKeyboardButton(lbl, callback_data=f"lang:{code}") for code, lbl in LANG_BUTTONS if code in ("uz", "ru")],   # O'zbekcha | Русский (English: /en yoki inglizcha yozsa)
                 [InlineKeyboardButton(tr("btn_operator", "ru"), callback_data="op"),
                  InlineKeyboardButton("🆘 Мушкилот · Проблема", callback_data="pr")]]
         await self._send(context.bot, update.effective_chat.id, text, reply_markup=InlineKeyboardMarkup(rows))
