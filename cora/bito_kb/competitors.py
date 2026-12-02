@@ -18,23 +18,23 @@ ENTRIES = [
       "va xaridorlar ilovasi <b>BiOne</b>.\n• Oddiy kassa dasturlari faqat kassa va qoldiqni beradi — biznes o'sganda dasturni almashtirishga to'g'ri keladi.\n"
       "• 1C va Odoo kuchli, lekin joriy qilish uzoq va dasturchi yoki integratorga bog'liq.\n"
       "• Bito: kassalar soni cheklanmagan, ochiq API, telefonda to'liq ishlaydi, nasiya va ko'p valyuta qutidan tashqari.\n"
-      "Qaysi dastur bilan solishtiraylik? Billz, MoySklad, 1C, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy — har biri haqida aytaman.",
+      "Qaysi dastur bilan solishtiraylik? 1C, MoySklad, iiko, Poster, Bitrix24, amoCRM, Billz, Smartup, Regos, Odoo, SAP, Loyverse — Rossiya, MDH va dunyodagi mashhur tizimlar haqida aytaman.",
       "<b>Bito и конкуренты</b>\nГлавная сила Bito — в одной платформе <b>касса (POS)</b>, <b>полноценная ERP</b> (склад, снабжение, производство, дистрибуция, финансы, CRM) "
       "и приложение для покупателей <b>BiOne</b>.\n• Простые кассовые программы дают только кассу и остатки — при росте бизнеса программу приходится менять.\n"
       "• 1С и Odoo сильные, но внедрение долгое и зависит от программиста или интегратора.\n"
       "• Bito: кассы без ограничений, открытый API, полноценная работа с телефона, рассрочка и мультивалютность «из коробки».\n"
-      "С какой программой сравним? Billz, МойСклад, 1С, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy — расскажу про каждую.",
+      "С какой программой сравним? 1С, МойСклад, iiko, Poster, Битрикс24, amoCRM, Billz, Smartup, Regos, Odoo, SAP, Loyverse — расскажу о популярных системах России, СНГ и мира.",
       "<b>Bito ва рақибон</b>\nҚуввати асосии Bito — дар як платформа <b>хазина (POS)</b>, <b>ERP-и пурра</b> (анбор, таъминот, истеҳсолот, дистрибутсия, молия, CRM) "
       "ва барномаи харидорон <b>BiOne</b>.\n• Барномаҳои оддии хазина танҳо хазина ва бақияро медиҳанд — ҳангоми рушди тиҷорат барномаро иваз кардан лозим мешавад.\n"
       "• 1C ва Odoo тавонояд, вале ҷорӣ намудан дароз аст ва аз барномасоз ё интегратор вобаста аст.\n"
       "• Bito: шумораи хазинаҳо маҳдуд нест, API-и кушода, аз телефон пурра кор мекунад, насия ва чандасъора аз аввал ҳаст.\n"
-      "Бо кадом барнома муқоиса кунем? Billz, MoySklad, 1C, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy — дар бораи ҳар кадом мегӯям.",
+      "Бо кадом барнома муқоиса кунем? 1C, MoySklad, iiko, Poster, Bitrix24, amoCRM, Billz, Smartup, Regos, Odoo, SAP, Loyverse — дар бораи системаҳои маъруфи Русия, ИДМ ва ҷаҳон мегӯям.",
       "<b>Bito and competitors</b>\nBito's main strength is one platform with a <b>POS</b>, a <b>full ERP</b> (warehouse, purchasing, production, distribution, finance, CRM) "
       "and the <b>BiOne</b> shopper app.\n• Simple POS programs only cover the till and stock — when the business grows you have to switch software.\n"
       "• 1C and Odoo are strong, but implementation is long and depends on a programmer or integrator.\n"
       "• Bito: unlimited cash desks, open API, works fully on a phone, instalments and multi-currency out of the box.\n"
-      "Which program shall we compare? Billz, MoySklad, 1C, Smartup, Regos, Odoo, mDokon, RAOS, PosPoint, Optimo, BirLiy — I can cover each.",
-      more=("comp_billz", "comp_moysklad", "o_1c")),
+      "Which program shall we compare? 1C, MoySklad, iiko, Poster, Bitrix24, amoCRM, Billz, Smartup, Regos, Odoo, SAP, Loyverse — I can cover popular systems from Russia, the CIS and the world.",
+      more=("comp_russia", "comp_world", "comp_tj_market")),
 
     E("comp_billz", "competitor",
       "billz ishlataman, billz, billz bilan farqi, billz yaxshimi, billz ishlataman, bizda billz, биллз, билз, billz или bito, у нас billz, чем лучше billz, billz vs bito, mo'ljal billz",

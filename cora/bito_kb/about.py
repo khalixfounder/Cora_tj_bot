@@ -253,6 +253,7 @@ ENTRIES = [
 
     E("integrations", "about",
       "integratsiya, integratsiyalar, api, ochiq api, webhook, vidjet, amocrm, amo crm, oauth, endpoint, boshqa dastur bilan, 1c bilan ulash, sayt bilan ulash, marketpleys, to'lov tizimi, ulash, ulanadimi, "
+      "amocrm bilan ishlaydimi, amocrm bilan ulanadimi, amocrm integratsiya, работает с amocrm, интеграция с amocrm, "
       "интеграция, апи, открытый api, вебхук, виджет, амосрм, с 1с, связать с сайтом, маркетплейс, платёжная система, подключить, "
       "интегратсия, api-и кушода, ба барномаҳои дигар пайваст, пайваст бо сайт, низоми пардохт, "
       "integration, integrations, open api, connect, with 1c, connect my website, marketplace, payment system, webhooks",
@@ -590,8 +591,8 @@ ENTRIES = [
       more=("trial_demo", "price")),
 
     E("o_competitor", "objection",
-      "boshqa dastur yaxshiroq, boshqa tizim bilan farqi, boshqa dasturlar, boshqa erp, boshqa dastur ishlataman, iiko, poster, "
-      "другие программы, другая программа лучше, другая система, другие erp, iiko, poster, "
+      "boshqa dastur yaxshiroq, boshqa tizim bilan farqi, boshqa dasturlar, boshqa erp, boshqa dastur ishlataman, "
+      "другие программы, другая программа лучше, другая система, другие erp, "
       "барномаҳои дигар, барномаи дигар беҳтар, системаи дигар, "
       "other software, other program is better, another system, vs other erp, alternatives",
       ("Boshqa tizimlar bilan", "Сравнение с другими", "Муқоиса бо дигарон", "Vs other systems"),

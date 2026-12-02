@@ -472,6 +472,12 @@ class QA:
     def _qtokens(text: str) -> List[str]:
         return [t for t in dict.fromkeys(tokens(text)) if t not in STOP][:30]
 
+    def _exact_elsewhere(self, qt: List[str]) -> bool:
+        """So'rov «about»dan boshqa yozuvning kalit iborasi bilan AYNAN bir xil ("menga qaysi tizim kerak") — umumiy tanishtiruv yorlig'i ishlamaydi."""
+        self._rebuild()
+        q = tuple(qt)
+        return any(q in ix.keyset for ix in self._ix if ix.entry.id != "about")
+
     def _search(self, text: str) -> List[Tuple[float, Entry, int]]:
         """[(ball, yozuv, mazmunli mos so'zlar soni)] — kamayish tartibida."""
         self._rebuild()
@@ -548,7 +554,8 @@ class QA:
         lang = lang if lang in LANGS else "uz"
         qt = self._qtokens(text)
         brand = any(_is_brand(t) for t in qt)
-        if qt and any(_is_product(t) for t in qt) and all(t in WEAK or _is_brand(t) for t in qt) and self.entry("about"):
+        if qt and any(_is_product(t) for t in qt) and all(t in WEAK or _is_brand(t) for t in qt) and self.entry("about") \
+                and not self._exact_elsewhere(qt):
             return self.render("about", lang, ANSWER_MIN)      # "BITO nima?", "расскажите о системе", "what is bito" — umumiy tanishtiruv
         res = self._search(text)
         if not res:

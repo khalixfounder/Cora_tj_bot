@@ -138,10 +138,28 @@ CORPUS = [
     ("onlayn do'kon uchun mosmi?", "sector_online"), ("o'z dasturimiz bor", "o_own_soft"), ("nechta kassa ochsa bo'ladi?", "cashdesks"),
     ("haqiqiy tannarxni qanday bilaman?", "landed_cost"), ("buyurtma muddatlari buziladi", "p_deadlines"), ("kimga nasiya berish xavfsiz?", "health_score"),
     ("imei kuzatuvi bormi?", "custom_fields"), ("SKU nima?", "glossary"), ("amoCRM bilan ishlaydimi?", "integrations"), ("server kerakmi?", "updates"),
+    # bozor: Rossiya/MDH/dunyo tizimlari (market.py)
+    ("Rossiyada qaysi dasturlar mashhur?", "comp_russia"), ("какие программы популярны в России?", "comp_russia"), ("MDH dasturlari bilan solishtir", "comp_russia"),
+    ("dunyodagi eng mashhur ERP qaysi?", "comp_world"), ("лучшие ERP в мире", "comp_world"), ("Tojikistonda qaysi dasturlar ishlatiladi?", "comp_tj_market"),
+    ("какие программы используют в Таджикистане?", "comp_tj_market"), ("restoran uchun qaysi dastur yaxshi?", "comp_restaurant_pos"),
+    ("программы для ресторанов", "comp_restaurant_pos"), ("qaysi CRM yaxshi?", "crm_systems"), ("какая CRM лучше?", "crm_systems"),
+    ("menga qaysi tizim kerak?", "which_system"), ("какая система мне нужна?", "which_system"), ("dastur qanday tanlanadi?", "comp_choose"),
+    ("как выбрать ERP?", "comp_choose"), ("WMS nima?", "system_types"), ("что такое SaaS?", "system_types"),
+    ("ERP va buxgalteriya farqi nima?", "comp_accounting"), ("1C buxgalteriya bilan birga ishlaydimi?", "comp_1c_lineup"),
+    ("amoCRM bilan ulanadimi?", "integrations"), ("iiko yoki Bito?", "comp_iiko"), ("у нас касса Эвотор", "comp_ru_kassa"), ("Wipon kassa", "comp_kz"),
+    ("ochiq kodli ERP", "comp_erpnext"), ("1C dan farqi nima?", "o_1c"),
 ]
 COMPETITORS = [("Billz", "comp_billz"), ("MoySklad", "comp_moysklad"), ("1C", "o_1c"), ("Smartup", "comp_smartup"), ("Regos", "comp_regos"),
                ("Odoo", "comp_odoo"), ("mDokon", "comp_mdokon"), ("RAOS", "comp_raos"), ("PosPoint", "comp_pospoint"), ("Optimo", "comp_optimo"),
-               ("BirLiy", "comp_birliy"), ("VKassa", "comp_cheap_pos"), ("Excel", "excel_switch")]
+               ("BirLiy", "comp_birliy"), ("VKassa", "comp_cheap_pos"), ("Excel", "excel_switch"),
+               # Rossiya, MDH va dunyo (market.py)
+               ("iiko", "comp_iiko"), ("r_keeper", "comp_rkeeper"), ("Poster", "comp_poster"), ("Quick Resto", "comp_restaurant_pos"),
+               ("Эвотор", "comp_ru_kassa"), ("Frontol", "comp_ru_kassa"), ("Контур.Маркет", "comp_kontur_saby"), ("СБИС", "comp_kontur_saby"),
+               ("Bitrix24", "comp_bitrix24"), ("amoCRM", "comp_amocrm"), ("HubSpot", "crm_systems"), ("Salesforce", "crm_systems"),
+               ("1С:Розница", "comp_1c_lineup"), ("SAP", "comp_sap"), ("NetSuite", "comp_dynamics_netsuite"), ("Microsoft Dynamics", "comp_dynamics_netsuite"),
+               ("Zoho", "comp_zoho"), ("QuickBooks", "comp_accounting"), ("Square", "comp_global_pos"), ("Shopify", "comp_global_pos"),
+               ("Lightspeed", "comp_global_pos"), ("Loyverse", "comp_loyverse"), ("ERPNext", "comp_erpnext"), ("Wipon", "comp_kz"), ("Umag", "comp_kz"),
+               ("Zifra", "comp_zifra"), ("Mirasoft", "comp_uz_other")]
 NEGATIVE = ["salom", "rahmat", "ok", "Dushanbe", "Rustam", "bugun ob-havo qanday?", "кто выиграл футбол вчера?", "what time is it?",
             "assalomu alaykum", "как дела?", "who won the game?"]
 

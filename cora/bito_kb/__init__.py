@@ -13,13 +13,15 @@ from .about import ENTRIES as _ABOUT
 from .competitors import ENTRIES as _COMPETITORS
 from .core import Entry
 from .features import ENTRIES as _FEATURES
+from .market import ENTRIES as _MARKET
 from .modules import ENTRIES as _MODULES
 from .problems import ENTRIES as _PROBLEMS
 from .products import ENTRIES as _PRODUCTS
 from .sectors import ENTRIES as _SECTORS
 
 # products/competitors/features — «Bito analizi» hujjatidan (POS/ERP/BiOne, raqobatchilar, funksiyalar tafsiloti, e'tirozlar, lug'at)
-ENTRIES: List[Entry] = [*_ABOUT, *_PRODUCTS, *_COMPETITORS, *_MODULES, *_FEATURES, *_PROBLEMS, *_SECTORS]
+# market — Rossiya/MDH/dunyo POS-ERP-CRM tizimlari, «qaysi tizim kerak», tanlash mezonlari, tizim turlari
+ENTRIES: List[Entry] = [*_ABOUT, *_PRODUCTS, *_COMPETITORS, *_MARKET, *_MODULES, *_FEATURES, *_PROBLEMS, *_SECTORS]
 
 _ids = [e.id for e in ENTRIES]
 if len(_ids) != len(set(_ids)):                                     # takroriy id — dasturchi xatosi, darhol ko'rinsin
