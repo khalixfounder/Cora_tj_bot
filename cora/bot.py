@@ -1102,7 +1102,8 @@ class CoraBot:
         if not ans.options:
             return None
         pre = "➕ " if ans.kind == "answer" else ""
-        rows = [[InlineKeyboardButton((pre + html.unescape(lbl))[:60], callback_data=f"qa:{lang}:{eid}")] for eid, lbl in ans.options[:3]]
+        btns = [InlineKeyboardButton((pre + html.unescape(lbl))[:60], callback_data=f"qa:{lang}:{eid}") for eid, lbl in ans.options[:6]]
+        rows = [btns[i:i + 2] for i in range(0, len(btns), 2)] if len(btns) > 3 else [[b] for b in btns]    # 4–6 tugma («qaysi dastur bilan?») — 2 tadan
         return InlineKeyboardMarkup(rows)
 
     def _log_gap(self, text: str, lang: str, src: str) -> None:
@@ -1324,10 +1325,18 @@ class CoraBot:
         self.store.log("bot", f"qa_{ans.kind}", str(cv["id"]), {"entry": ans.entry_id})
         if ans.kind == "none" and self.qa.relevant(text, ans):
             self._log_gap(text, lang, "private")
+        ask_back = ans.kind == "answer" and ans.entry_id in qa_mod.ASK_WHICH
+        if ask_back:                                                # bot «qaysi dastur bilan?» deb so'radi — audit savoli bilan aralashtirmaymiz, javobni kutamiz
+            self._await_compare(cv["id"])
         cv2 = self.store.conv(cv["id"]) or cv
-        if resume and not done and not cv2.get("human_mode") and not self.pending_handoff(cv2):
+        if resume and not ask_back and not done and not cv2.get("human_mode") and not self.pending_handoff(cv2):
             await self._continue_after_qa(update, context, cv["id"])
         return True
+
+    def _await_compare(self, conv_id: int) -> None:
+        """Keyingi qisqa xabar (masalan, «1C», «iiko») — «qaysi dastur bilan solishtiryapsiz?» savoliga javob (1 soat)."""
+        cvx = self.store.conv(conv_id) or {}
+        self.store.update_conv(conv_id, slots={**(cvx.get("slots") or {}), "_await_compare": time.time()})
 
     async def _continue_after_qa(self, update: Update, context, conv_id: int) -> None:
         """Yon savolga javobdan keyin audit qotib qolmasin: joriy (yoki keyingi) savol tugmalari bilan qayta beriladi."""
@@ -1364,6 +1373,8 @@ class CoraBot:
             try:
                 _, cv = self._ctx(update)
                 self.store.add_message(cv["id"], "assistant", qa_mod.plain(ans.text))
+                if eid in qa_mod.ASK_WHICH:                      # «qaysi dastur bilan?» — keyingi xabar dastur nomi bo'lishi mumkin
+                    self._await_compare(cv["id"])
             except _Ignore:
                 pass
 
@@ -2049,6 +2060,17 @@ class CoraBot:
             self.store.update_conv(cv["id"], slots=slots)
             if time.time() - float(qts) < 3600 and await self._try_qa(update, context, ct, self.store.conv(cv["id"]), text, forced=True, resume=False):
                 return
+        cts = (cv.get("slots") or {}).get("_await_compare")
+        if cts:                                                      # bot «qaysi dastur bilan solishtiryapsiz?» deb so'ragan: javob — dastur nomi («1C», «iiko»)
+            slots = dict((self.store.conv(cv["id"]) or cv).get("slots") or {})
+            slots.pop("_await_compare", None)
+            self.store.update_conv(cv["id"], slots=slots)
+            cv = self.store.conv(cv["id"]) or cv
+            lang0 = ct.get("lang") if ct.get("lang") in LANGS else "tj"
+            if time.time() - float(cts) < 3600 and len(text) <= 80 \
+                    and self.qa.compare_reply(text, self._qa_lang(text, lang0) if len(text) > 6 else lang0) is not None \
+                    and await self._try_qa(update, context, ct, cv, text, forced=True):
+                return                                               # dastur nomi emas (masalan, audit javobi) — odatdagi oqim
         action = self.triage(cv, ct, text)
         if action == "silent":
             return

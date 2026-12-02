@@ -148,6 +148,10 @@ CORPUS = [
     ("ERP va buxgalteriya farqi nima?", "comp_accounting"), ("1C buxgalteriya bilan birga ishlaydimi?", "comp_1c_lineup"),
     ("amoCRM bilan ulanadimi?", "integrations"), ("iiko yoki Bito?", "comp_iiko"), ("у нас касса Эвотор", "comp_ru_kassa"), ("Wipon kassa", "comp_kz"),
     ("ochiq kodli ERP", "comp_erpnext"), ("1C dan farqi nima?", "o_1c"),
+    # «farqi nima?» — avval qaysi dastur bilan solishtirilayotgani so'raladi; dasturlar ro'yxati
+    ("farqi nima?", "comp_which"), ("чем вы отличаетесь?", "comp_which"), ("в чем разница?", "comp_which"), ("фарқ чист?", "comp_which"),
+    ("what is the difference?", "comp_which"), ("qaysi dasturlarni bilasan?", "comp_catalog"), ("какие программы ты знаешь?", "comp_catalog"),
+    ("Galaktika bilan farqi", "comp_ru_enterprise"), ("Sage bilan farqi", "comp_global_erp_other"),
 ]
 COMPETITORS = [("Billz", "comp_billz"), ("MoySklad", "comp_moysklad"), ("1C", "o_1c"), ("Smartup", "comp_smartup"), ("Regos", "comp_regos"),
                ("Odoo", "comp_odoo"), ("mDokon", "comp_mdokon"), ("RAOS", "comp_raos"), ("PosPoint", "comp_pospoint"), ("Optimo", "comp_optimo"),
@@ -160,6 +164,24 @@ COMPETITORS = [("Billz", "comp_billz"), ("MoySklad", "comp_moysklad"), ("1C", "o
                ("Zoho", "comp_zoho"), ("QuickBooks", "comp_accounting"), ("Square", "comp_global_pos"), ("Shopify", "comp_global_pos"),
                ("Lightspeed", "comp_global_pos"), ("Loyverse", "comp_loyverse"), ("ERPNext", "comp_erpnext"), ("Wipon", "comp_kz"), ("Umag", "comp_kz"),
                ("Zifra", "comp_zifra"), ("Mirasoft", "comp_uz_other")]
+# Foydalanuvchi talabi: bot kamida 34+ POS/ERP dasturini bilsin — (so'rovdagi nomi, javob yozuvi, javob matnida tilga olinishi)
+PROGRAMS = [("Billz", "comp_billz", "Billz"), ("Smartup", "comp_smartup", "Smartup"), ("Regos", "comp_regos", "Regos"), ("mDokon", "comp_mdokon", "mDokon"),
+            ("RAOS", "comp_raos", "RAOS"), ("PosPoint", "comp_pospoint", "PosPoint"), ("Optimo", "comp_optimo", "Optimo"), ("BirLiy", "comp_birliy", "BirLiy"),
+            ("VKassa", "comp_cheap_pos", "VKassa"), ("Zifra", "comp_zifra", "Zifra"), ("x2pos", "comp_uz_other", "x2pos"), ("Busoft", "comp_uz_other", "Busoft"),
+            ("Mirasoft", "comp_uz_other", "Mirasoft"), ("Multikassa", "comp_uz_other", "Multikassa"), ("1C", "o_1c", "1C"),
+            ("1С:Розница", "comp_1c_lineup", "Розница"), ("1С:УНФ", "comp_1c_lineup", "УНФ"), ("МойСклад", "comp_moysklad", "МойСклад"),
+            ("Эвотор", "comp_ru_kassa", "Эвотор"), ("АТОЛ", "comp_ru_kassa", "АТОЛ"), ("Frontol", "comp_ru_kassa", "Frontol"), ("Дримкас", "comp_ru_kassa", "Дримкас"),
+            ("LiteBox", "comp_ru_kassa", "LiteBox"), ("Штрих-М", "comp_ru_kassa", "Штрих-М"), ("Контур.Маркет", "comp_kontur_saby", "Контур.Маркет"),
+            ("СБИС", "comp_kontur_saby", "СБИС"), ("Галактика", "comp_ru_enterprise", "Галактика"), ("Парус", "comp_ru_enterprise", "Парус"),
+            ("iiko", "comp_iiko", "iiko"), ("r_keeper", "comp_rkeeper", "r_keeper"), ("Poster", "comp_poster", "Poster"),
+            ("Quick Resto", "comp_restaurant_pos", "Quick Resto"), ("Tillypad", "comp_restaurant_pos", "Tillypad"), ("Wipon", "comp_kz", "Wipon"),
+            ("Umag", "comp_kz", "Umag"), ("reKassa", "comp_kz", "reKassa"), ("Webkassa", "comp_kz", "Webkassa"), ("ProSklad", "comp_kz", "ProSklad"),
+            ("Paloma365", "comp_kz", "Paloma365"), ("SAP", "comp_sap", "SAP"), ("Microsoft Dynamics", "comp_dynamics_netsuite", "Dynamics"),
+            ("NetSuite", "comp_dynamics_netsuite", "NetSuite"), ("Odoo", "comp_odoo", "Odoo"), ("Zoho", "comp_zoho", "Zoho"), ("ERPNext", "comp_erpnext", "ERPNext"),
+            ("Dolibarr", "comp_erpnext", "Dolibarr"), ("Sage", "comp_global_erp_other", "Sage"), ("Acumatica", "comp_global_erp_other", "Acumatica"),
+            ("Epicor", "comp_global_erp_other", "Epicor"), ("QuickBooks", "comp_accounting", "QuickBooks"), ("Xero", "comp_accounting", "Xero"),
+            ("Square", "comp_global_pos", "Square"), ("Shopify", "comp_global_pos", "Shopify"), ("Lightspeed", "comp_global_pos", "Lightspeed"),
+            ("Toast", "comp_global_pos", "Toast"), ("Clover", "comp_global_pos", "Clover"), ("Loyverse", "comp_loyverse", "Loyverse")]
 NEGATIVE = ["salom", "rahmat", "ok", "Dushanbe", "Rustam", "bugun ob-havo qanday?", "кто выиграл футбол вчера?", "what time is it?",
             "assalomu alaykum", "как дела?", "who won the game?"]
 
@@ -187,6 +209,17 @@ def test_every_competitor_from_the_bito_analysis_has_its_own_answer(tmp_path, la
     for name, eid in COMPETITORS:
         a = engine.ask(template.format(name), lang)
         assert a.kind == "answer" and a.entry_id == eid, (name, a.kind, a.entry_id, a.options)
+
+
+@pytest.mark.parametrize("lang,template", [("uz", "{} bilan farqi nima?"), ("ru", "чем вы лучше чем {}?"), ("uz", "{}")])
+def test_bot_knows_at_least_34_pos_and_erp_programs(tmp_path, lang, template):
+    """Kamida 34 ta POS/ERP dasturi: har biri o'z (yoki o'z guruhi) javobiga tushadi va javobda aynan shu dastur tilga olinadi."""
+    assert len(PROGRAMS) >= 34 and len({n for n, _, _ in PROGRAMS}) == len(PROGRAMS)
+    engine, by = qa(tmp_path), {e.id: e for e in ENTRIES}
+    for name, eid, mention in PROGRAMS:
+        a = engine.ask(template.format(name), lang)
+        assert a.kind == "answer" and a.entry_id == eid, (name, a.kind, a.entry_id, a.options)
+        assert any(mention.lower() in t.lower() for t in by[eid].text.values()), (name, eid)
 
 
 def test_competitor_answers_are_respectful_and_quote_no_prices():
@@ -270,6 +303,26 @@ def test_question_mid_audit_is_answered_from_kb_and_the_audit_question_comes_bac
     cv = st.get_or_create("telegram", "5")["conv"]
     assert not cv["slots"].get("name") and cv["unclear"] == 0                                     # savol ism sifatida yozilmadi
     run(cora.on_text(tg_update(text="Rustam"), ctx))                                             # oddiy javob — audit oqimi
+    assert st.get_or_create("telegram", "5")["conv"]["slots"].get("name") == "Rustam"
+
+
+def test_difference_question_asks_which_program_then_compares_with_the_named_one(tmp_path):
+    """«farqi nima?» — bot avval «qaysi dastur bilan?» deb so'raydi (6 tugma), audit savolini aralashtirmaydi; «1C» deb yozilsa — 1C bilan taqqoslash."""
+    cora, st, ctx = tbot(tmp_path)
+    first = _start_audit(cora, ctx)
+    n = len(cora.bot.sent)
+    run(cora.on_text(tg_update(text="farqi nima?"), ctx))
+    sent = cora.bot.sent[n:]
+    assert len(sent) == 1 and "Qaysi dastur bilan solishtiryapsiz" in sent[0][1]                 # faqat savol — audit savoli qo'shilmaydi
+    kb = sent[0][2]["reply_markup"].inline_keyboard
+    assert [len(r) for r in kb] == [2, 2, 2] and kb[0][0].callback_data == "qa:uz:o_1c"
+    n = len(cora.bot.sent)
+    run(cora.on_text(tg_update(text="1C"), ctx))                                                  # dastur nomi — o'sha savolga javob
+    texts = [t for _, t, _ in cora.bot.sent[n:]]
+    assert "1C" in texts[0] and "Qaysi dastur bilan" not in texts[0] and texts[-1] == first       # taqqoslash, keyin audit davom etadi
+    assert "_await_compare" not in st.get_or_create("telegram", "5")["conv"]["slots"]
+    run(cora.on_text(tg_update(text="farqi nima?"), ctx))
+    run(cora.on_text(tg_update(text="Rustam"), ctx))                                              # dastur nomi emas — odatdagi audit oqimi
     assert st.get_or_create("telegram", "5")["conv"]["slots"].get("name") == "Rustam"
 
 

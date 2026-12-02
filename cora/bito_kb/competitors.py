@@ -34,7 +34,7 @@ ENTRIES = [
       "• 1C and Odoo are strong, but implementation is long and depends on a programmer or integrator.\n"
       "• Bito: unlimited cash desks, open API, works fully on a phone, instalments and multi-currency out of the box.\n"
       "Which program shall we compare? 1C, MoySklad, iiko, Poster, Bitrix24, amoCRM, Billz, Smartup, Regos, Odoo, SAP, Loyverse — I can cover popular systems from Russia, the CIS and the world.",
-      more=("comp_russia", "comp_world", "comp_tj_market")),
+      more=("o_1c", "comp_moysklad", "excel_switch", "comp_iiko", "comp_russia", "comp_world")),
 
     E("comp_billz", "competitor",
       "billz ishlataman, billz, billz bilan farqi, billz yaxshimi, billz ishlataman, bizda billz, биллз, билз, billz или bito, у нас billz, чем лучше billz, billz vs bito, mo'ljal billz",

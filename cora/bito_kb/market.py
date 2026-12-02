@@ -11,6 +11,119 @@ from __future__ import annotations
 from .core import E
 
 ENTRIES = [
+    # ------------------------------------------------------------------ «farqi nima?» — avval QAYSI dastur bilan solishtirilayotganini so'raymiz
+    E("comp_which", "competitor",
+      "farqi nima, farqingiz nima, farqi nimada, farqingiz nimada, nimasi bilan farq qiladi, nima farqi bor, farqi bormi, boshqalardan farqi, "
+      "boshqalardan farqi nima, bitoning farqi, bito ning farqi, bitoning farqi nima, bito ning farqi nima, solishtirib bering, taqqoslab bering, "
+      "чем вы отличаетесь, чем отличаетесь, в чем разница, в чём разница, в чем отличие, чем вы лучше, чем отличается bito, сравните, сравните с другими, "
+      "фарқ чист, фарқатон чист, чӣ фарқ дорад, фарқи bito чист, муқоиса кунед, "
+      "what is the difference, how are you different, what makes you different, compare with others, how is bito different",
+      ("Qaysi dastur bilan?", "С какой программой?", "Бо кадом барнома?", "Compared with what?"),
+      "🤔 <b>Qaysi dastur bilan solishtiryapsiz?</b>\nHozir nimadan foydalanasiz yoki qaysi dasturni ko'ryapsiz? Nomini yozing — masalan, <b>1C</b>, <b>MoySklad</b>, "
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — yoki pastdan tanlang 👇\n"
+      "✅ Bito'ni Rossiya, MDH va dunyodagi 50 dan ortiq POS, ERP va CRM dasturi bilan aniq solishtirib beraman.",
+      "🤔 <b>С какой программой сравниваете?</b>\nЧем пользуетесь сейчас или что рассматриваете? Напишите название — например, <b>1С</b>, <b>МойСклад</b>, "
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Битрикс24</b>, <b>SAP</b> — или выберите ниже 👇\n"
+      "✅ Точно сравню Bito с более чем 50 POS-, ERP- и CRM-программами России, СНГ и мира.",
+      "🤔 <b>Бо кадом барнома муқоиса мекунед?</b>\nҲоло чӣ истифода мебаред ё кадом барномаро дида истодаед? Номашро нависед — масалан, <b>1С</b>, <b>MoySklad</b>, "
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — ё аз поён интихоб кунед 👇\n"
+      "✅ Bito-ро бо зиёда аз 50 барномаи POS, ERP ва CRM-и Русия, ИДМ ва ҷаҳон дақиқ муқоиса мекунам.",
+      "🤔 <b>Which program are you comparing with?</b>\nWhat do you use now or what are you considering? Type its name — e.g. <b>1C</b>, <b>MoySklad</b>, "
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — or pick below 👇\n"
+      "✅ I can compare Bito precisely with 50+ POS, ERP and CRM programs from Russia, the CIS and the world.",
+      more=("o_1c", "comp_moysklad", "excel_switch", "comp_iiko", "comp_billz", "comp_poster")),
+
+    E("comp_catalog", "competitor",
+      "qaysi dasturlarni bilasan, qaysi dasturlarni bilasiz, dasturlar ro'yxati, raqobatchilar ro'yxati, qaysi raqobatchilarni bilasan, qaysi pos va erplarni bilasan, "
+      "какие программы ты знаешь, какие программы знаете, список программ, список конкурентов, "
+      "кадом барномаҳоро медонӣ, рӯйхати барномаҳо, рӯйхати рақибон, which programs do you know, list of programs, list of competitors",
+      ("Biladigan dasturlarim", "Какие программы я знаю", "Барномаҳое, ки медонам", "Programs I know"),
+      "<b>Men biladigan dasturlar</b> (Bito bilan solishtira olaman)\n"
+      "✅ <b>O'zbekiston:</b> Billz, Smartup, Regos, mDokon, RAOS, PosPoint, Optimo, BirLiy, VKassa, Zifra, x2pos, Busoft, Mirasoft, Multikassa\n"
+      "✅ <b>Rossiya/MDH:</b> 1С (Бухгалтерия, Розница, УНФ, УТ, ERP), МойСклад, Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox, Контур.Маркет, "
+      "СБИС (Saby), Галактика, Парус, iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
+      "✅ <b>Qozog'iston:</b> Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365\n"
+      "✅ <b>Dunyo:</b> SAP, Microsoft Dynamics, Oracle NetSuite, Odoo, Zoho, ERPNext, Dolibarr, Sage, Acumatica, Epicor, QuickBooks, Xero, "
+      "Square, Shopify, Lightspeed, Toast, Clover, Loyverse\n"
+      "✅ <b>CRM:</b> amoCRM, Bitrix24, HubSpot, Salesforce, RetailCRM\nQaysi biri bilan solishtiraylik? Nomini yozing.",
+      "<b>Программы, которые я знаю</b> (могу сравнить с Bito)\n"
+      "✅ <b>Узбекистан:</b> Billz, Smartup, Regos, mDokon, RAOS, PosPoint, Optimo, BirLiy, VKassa, Zifra, x2pos, Busoft, Mirasoft, Multikassa\n"
+      "✅ <b>Россия/СНГ:</b> 1С (Бухгалтерия, Розница, УНФ, УТ, ERP), МойСклад, Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox, Контур.Маркет, "
+      "СБИС (Saby), Галактика, Парус, iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
+      "✅ <b>Казахстан:</b> Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365\n"
+      "✅ <b>Мир:</b> SAP, Microsoft Dynamics, Oracle NetSuite, Odoo, Zoho, ERPNext, Dolibarr, Sage, Acumatica, Epicor, QuickBooks, Xero, "
+      "Square, Shopify, Lightspeed, Toast, Clover, Loyverse\n"
+      "✅ <b>CRM:</b> amoCRM, Битрикс24, HubSpot, Salesforce, RetailCRM\nС какой сравним? Напишите название.",
+      "<b>Барномаҳое, ки медонам</b> (бо Bito муқоиса карда метавонам)\n"
+      "✅ <b>Ӯзбекистон:</b> Billz, Smartup, Regos, mDokon, RAOS, PosPoint, Optimo, BirLiy, VKassa, Zifra, x2pos, Busoft, Mirasoft, Multikassa\n"
+      "✅ <b>Русия/ИДМ:</b> 1С (Бухгалтерия, Розница, УНФ, УТ, ERP), МойСклад, Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox, Контур.Маркет, "
+      "СБИС (Saby), Галактика, Парус, iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
+      "✅ <b>Қазоқистон:</b> Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365\n"
+      "✅ <b>Ҷаҳон:</b> SAP, Microsoft Dynamics, Oracle NetSuite, Odoo, Zoho, ERPNext, Dolibarr, Sage, Acumatica, Epicor, QuickBooks, Xero, "
+      "Square, Shopify, Lightspeed, Toast, Clover, Loyverse\n"
+      "✅ <b>CRM:</b> amoCRM, Bitrix24, HubSpot, Salesforce, RetailCRM\nБо кадомаш муқоиса кунем? Номашро нависед.",
+      "<b>Programs I know</b> (I can compare them with Bito)\n"
+      "✅ <b>Uzbekistan:</b> Billz, Smartup, Regos, mDokon, RAOS, PosPoint, Optimo, BirLiy, VKassa, Zifra, x2pos, Busoft, Mirasoft, Multikassa\n"
+      "✅ <b>Russia/CIS:</b> 1C (Accounting, Retail, UNF, Trade Management, ERP), MoySklad, Evotor, ATOL/Frontol, Shtrih-M, Dreamkas, LiteBox, Kontur.Market, "
+      "SBIS (Saby), Galaktika, Parus, iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
+      "✅ <b>Kazakhstan:</b> Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365\n"
+      "✅ <b>World:</b> SAP, Microsoft Dynamics, Oracle NetSuite, Odoo, Zoho, ERPNext, Dolibarr, Sage, Acumatica, Epicor, QuickBooks, Xero, "
+      "Square, Shopify, Lightspeed, Toast, Clover, Loyverse\n"
+      "✅ <b>CRM:</b> amoCRM, Bitrix24, HubSpot, Salesforce, RetailCRM\nWhich one shall we compare? Type its name.",
+      more=("comp_russia", "comp_world", "comp_tj_market")),
+
+    E("comp_ru_enterprise", "competitor",
+      "галактика, galaktika, галактика erp, galaktika erp, парус, parus, парус-предприятие, галактика bilan farqi, парус bilan farqi, galaktika bilan farqi, "
+      "parus bilan farqi, bizda galaktika, bizda parus, чем лучше галактика, чем лучше парус, у нас галактика, у нас парус",
+      ("Galaktika va Parus", "Галактика и Парус", "Галактика ва Парус", "Galaktika & Parus"),
+      "<b>Bito va Rossiyaning yirik ERP'lari</b> (Galaktika, Parus)\n✅ <b>Kuchli tomoni:</b> yirik sanoat, davlat va budjet tashkilotlari uchun — chuqur ishlab chiqarish, "
+      "moliya va kadrlar hisobi, Rossiya standartlari va hisobotlariga moslashgan; o'nlab yillik tajriba.\n"
+      "🚀 <b>Bito ustunligi:</b> ular katta korxonaga mo'ljallangan, joriy etish uzoq va integratorga bog'liq; Bito kichik va o'rta biznes uchun — bulutda, telefonda, "
+      "kassa (POS) bilan birga; POS bir necha kunda, ERP bir necha haftada ishga tushadi; nasiya, ko'p valyuta, BiOne.\n"
+      "💬 «Galaktika va Parus — yirik zavod va davlat tashkiloti uchun. Bito — o'sayotgan savdo va ishlab chiqarish biznesi uchun.»",
+      "<b>Bito и крупные российские ERP</b> (Галактика, Парус)\n✅ <b>Сильная сторона:</b> для крупных промышленных, государственных и бюджетных организаций — глубокий учёт "
+      "производства, финансов и кадров, соответствие российским стандартам и отчётности; десятилетия опыта.\n"
+      "🚀 <b>Преимущества Bito:</b> они рассчитаны на большие предприятия, внедрение долгое и зависит от интегратора; Bito — для малого и среднего бизнеса: облако, телефон, "
+      "касса (POS) в комплекте; POS запускается за несколько дней, ERP — за несколько недель; рассрочка, мультивалютность, BiOne.\n"
+      "💬 «Галактика и Парус — для крупного завода и госучреждения. Bito — для растущего торгового и производственного бизнеса.»",
+      "<b>Bito ва ERP-ҳои калони Русия</b> (Галактика, Парус)\n✅ <b>Тарафи қавӣ:</b> барои ташкилотҳои калони саноатӣ, давлатӣ ва буҷетӣ — ҳисоби амиқи истеҳсолот, "
+      "молия ва кадрҳо, мутобиқ ба стандартҳо ва ҳисоботҳои Русия; таҷрибаи даҳсолаҳо.\n"
+      "🚀 <b>Бартарии Bito:</b> онҳо барои корхонаҳои калон пешбинӣ шудаанд, ҷорӣ кардан дароз аст ва аз интегратор вобаста; Bito — барои тиҷорати хурд ва миёна: абрӣ, "
+      "дар телефон, бо хазина (POS); POS дар чанд рӯз, ERP дар чанд ҳафта ба кор медарояд; насия, чандасъора, BiOne.\n"
+      "💬 «Галактика ва Парус — барои заводи калон ва муассисаи давлатӣ. Bito — барои тиҷорати рушдёбандаи савдо ва истеҳсолот.»",
+      "<b>Bito vs large Russian ERPs</b> (Galaktika, Parus)\n✅ <b>Strengths:</b> built for large industrial, state and public-sector organisations — deep production, "
+      "finance and HR accounting, aligned with Russian standards and reporting; decades of experience.\n"
+      "🚀 <b>Bito advantages:</b> they target large enterprises, implementation is long and depends on an integrator; Bito is for small and mid-size business: cloud, "
+      "phone, POS included; POS goes live in a few days and ERP in a few weeks; instalments, multi-currency, BiOne.\n"
+      "💬 “Galaktika and Parus are for a big plant or a state institution. Bito is for a growing trade and production business.”",
+      more=("comp_1c_lineup", "comp_sap", "comp_russia")),
+
+    E("comp_global_erp_other", "competitor",
+      "sage, sage x3, sage intacct, acumatica, акуматика, epicor, эпикор, sage bilan farqi, acumatica bilan farqi, epicor bilan farqi, bizda sage, bizda epicor, "
+      "bizda acumatica, чем лучше sage, чем лучше acumatica, чем лучше epicor, у нас sage, у нас epicor",
+      ("Sage, Acumatica, Epicor", "Sage, Acumatica, Epicor", "Sage, Acumatica, Epicor", "Sage, Acumatica, Epicor"),
+      "<b>Bito va xalqaro o'rta ERP'lar</b> (Sage, Acumatica, Epicor)\n✅ <b>Kuchli tomoni:</b> Sage (Buyuk Britaniya) — buxgalteriya va ERP (Sage X3, Sage Intacct); "
+      "Acumatica (AQSh) — o'rta biznes uchun bulutli ERP; Epicor (AQSh) — ishlab chiqarish va distribyutsiya ERP'si; ko'p yillik xalqaro tajriba.\n"
+      "🚀 <b>Bito ustunligi:</b> ular asosan AQSh va Yevropa uchun, hamkorlar orqali joriy etiladi va mahalliy til, soliq va to'lovlarga alohida moslashtiriladi; "
+      "Bito bizning mintaqa uchun tayyor: kassa + ERP + CRM, nasiya, ko'p valyuta, BiOne, mahalliy jamoa.\n"
+      "💬 «Ular xalqaro o'rta biznes uchun kuchli. Mahalliy biznes uchun Bito tezroq va qulayroq.»",
+      "<b>Bito и зарубежные ERP среднего уровня</b> (Sage, Acumatica, Epicor)\n✅ <b>Сильная сторона:</b> Sage (Великобритания) — бухгалтерия и ERP (Sage X3, Sage Intacct); "
+      "Acumatica (США) — облачная ERP для среднего бизнеса; Epicor (США) — ERP для производства и дистрибуции; многолетний международный опыт.\n"
+      "🚀 <b>Преимущества Bito:</b> они рассчитаны в основном на США и Европу, внедряются через партнёров и отдельно адаптируются к местному языку, налогам и платежам; "
+      "Bito готов для нашего региона: касса + ERP + CRM, рассрочка, мультивалютность, BiOne, местная команда.\n"
+      "💬 «Они сильны для международного среднего бизнеса. Для местного бизнеса Bito быстрее и удобнее.»",
+      "<b>Bito ва ERP-ҳои миёнаи хориҷӣ</b> (Sage, Acumatica, Epicor)\n✅ <b>Тарафи қавӣ:</b> Sage (Британияи Кабир) — муҳосибот ва ERP (Sage X3, Sage Intacct); "
+      "Acumatica (ИМА) — ERP-и абрӣ барои тиҷорати миёна; Epicor (ИМА) — ERP барои истеҳсолот ва дистрибутсия; таҷрибаи бисёрсолаи байналмилалӣ.\n"
+      "🚀 <b>Бартарии Bito:</b> онҳо асосан барои ИМА ва Аврупо мебошанд, тавассути шарикон ҷорӣ мешаванд ва ба забон, андоз ва пардохтҳои маҳаллӣ алоҳида мутобиқ карда мешаванд; "
+      "Bito барои минтақаи мо тайёр аст: хазина + ERP + CRM, насия, чандасъора, BiOne, дастаи маҳаллӣ.\n"
+      "💬 «Онҳо барои тиҷорати миёнаи байналмилалӣ қавӣ ҳастанд. Барои тиҷорати маҳаллӣ Bito зудтар ва қулайтар аст.»",
+      "<b>Bito vs international mid-market ERPs</b> (Sage, Acumatica, Epicor)\n✅ <b>Strengths:</b> Sage (UK) — accounting and ERP (Sage X3, Sage Intacct); "
+      "Acumatica (US) — cloud ERP for mid-size business; Epicor (US) — ERP for manufacturing and distribution; many years of international experience.\n"
+      "🚀 <b>Bito advantages:</b> they are built mainly for the US and Europe, implemented through partners and separately adapted to local language, taxes and payments; "
+      "Bito is ready for our region: POS + ERP + CRM, instalments, multi-currency, BiOne, a local team.\n"
+      "💬 “They are strong for international mid-size businesses. For a local business Bito is faster and easier.”",
+      more=("comp_world", "comp_dynamics_netsuite", "comp_sap")),
+
     # ------------------------------------------------------------------ umumiy ko'rinishlar
     E("comp_russia", "competitor",
       "rossiya dasturlari, rossiyada qaysi dasturlar, rossiya erp, rus dasturlari, mdh dasturlari, sng dasturlari, mdh davlatlari dasturlari, "
@@ -20,7 +133,7 @@ ENTRIES = [
       "<b>Rossiya va MDH'da mashhur tizimlar</b>\n✅ Bu bozor kuchli: har bir vazifa uchun yetuk dastur bor.\n"
       "• <b>Buxgalteriya va ERP:</b> 1С (Бухгалтерия, Розница, УНФ, УТ, ERP), Галактика, Парус\n"
       "• <b>Savdo va ombor (bulut):</b> МойСклад, Контур.Маркет, Saby (СБИС), Бизнес.Ру\n"
-      "• <b>Onlayn-kassa:</b> Эвотор, АТОЛ/Frontol, Дримкас, LiteBox\n"
+      "• <b>Onlayn-kassa:</b> Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox\n"
       "• <b>Restoran:</b> iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
       "• <b>CRM:</b> amoCRM, Битрикс24, RetailCRM\n"
       "🚀 <b>Bito farqi:</b> ular Rossiya qonunchiligi (54-FZ, EGAIS, «Chestniy znak») uchun yaratilgan; Bito esa bizning mintaqa uchun — "
@@ -28,7 +141,7 @@ ENTRIES = [
       "<b>Популярные системы России и СНГ</b>\n✅ Рынок сильный: под каждую задачу есть зрелый продукт.\n"
       "• <b>Учёт и ERP:</b> 1С (Бухгалтерия, Розница, УНФ, УТ, ERP), Галактика, Парус\n"
       "• <b>Торговля и склад (облако):</b> МойСклад, Контур.Маркет, Saby (СБИС), Бизнес.Ру\n"
-      "• <b>Онлайн-кассы:</b> Эвотор, АТОЛ/Frontol, Дримкас, LiteBox\n"
+      "• <b>Онлайн-кассы:</b> Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox\n"
       "• <b>Рестораны:</b> iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
       "• <b>CRM:</b> amoCRM, Битрикс24, RetailCRM\n"
       "🚀 <b>Отличие Bito:</b> эти продукты созданы под законы России (54-ФЗ, ЕГАИС, «Честный знак»), а Bito — под наш регион: "
@@ -36,7 +149,7 @@ ENTRIES = [
       "<b>Системаҳои маъруф дар Русия ва ИДМ</b>\n✅ Ин бозор қавӣ аст: барои ҳар вазифа барномаи пухта ҳаст.\n"
       "• <b>Баҳисобгирӣ ва ERP:</b> 1С (Бухгалтерия, Розница, УНФ, УТ, ERP), Галактика, Парус\n"
       "• <b>Савдо ва анбор (абрӣ):</b> МойСклад, Контур.Маркет, Saby (СБИС), Бизнес.Ру\n"
-      "• <b>Хазинаи онлайн:</b> Эвотор, АТОЛ/Frontol, Дримкас, LiteBox\n"
+      "• <b>Хазинаи онлайн:</b> Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox\n"
       "• <b>Тарабхона:</b> iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
       "• <b>CRM:</b> amoCRM, Битрикс24, RetailCRM\n"
       "🚀 <b>Фарқи Bito:</b> онҳо барои қонунҳои Русия (54-ФЗ, ЕГАИС, «Честный знак») сохта шудаанд, Bito бошад барои минтақаи мо: "
@@ -44,7 +157,7 @@ ENTRIES = [
       "<b>Popular systems in Russia and the CIS</b>\n✅ A strong market: there is a mature product for every task.\n"
       "• <b>Accounting and ERP:</b> 1C (Accounting, Retail, UNF, Trade Management, ERP), Galaktika, Parus\n"
       "• <b>Trade and stock (cloud):</b> MoySklad, Kontur.Market, Saby (SBIS), Business.Ru\n"
-      "• <b>Online cash registers:</b> Evotor, ATOL/Frontol, Dreamkas, LiteBox\n"
+      "• <b>Online cash registers:</b> Evotor, ATOL/Frontol, Shtrih-M, Dreamkas, LiteBox\n"
       "• <b>Restaurants:</b> iiko, r_keeper, Poster, Quick Resto, Tillypad\n"
       "• <b>CRM:</b> amoCRM, Bitrix24, RetailCRM\n"
       "🚀 <b>How Bito differs:</b> these were built for Russian law (54-FZ, EGAIS, “Chestny Znak”); Bito is built for our region: "
@@ -85,7 +198,7 @@ ENTRIES = [
     E("comp_tj_market", "competitor",
       "tojikiston bozori, tojikistonda qaysi dasturlar, tojikistonda nima ishlatishadi, "
       "рынок таджикистана, какие программы в таджикистане, что используют в таджикистане, "
-      "бозори тоҷикистон, дар тоҷикистон кадом барнома, tajikistan market, software in tajikistan",
+      "бозори тоҷикистон, дар тоҷикистон кадом барнома, software in tajikistan, programs used in tajikistan",
       ("Tojikiston bozori", "Рынок Таджикистана", "Бозори Тоҷикистон", "Tajikistan market"),
       "<b>Tojikistonda qanday dasturlar ishlatiladi?</b>\n✅ Ko'p uchraydiganlari:\n• <b>Excel va daftar</b> — hali ham eng keng tarqalgan\n"
       "• <b>1C</b> — asosan buxgalteriya va soliq hisobotlari uchun\n• <b>Restoran va kafelarda</b> — iiko, r_keeper, Poster\n"
@@ -200,32 +313,33 @@ ENTRIES = [
     # ------------------------------------------------------------------ Rossiya: kassa, bulut, CRM, 1C
     E("comp_ru_kassa", "competitor",
       "evotor, эвотор, atol, атол, frontol, фронтол, dreamkas, дримкас, litebox, лайтбокс, модулькасса, modulkassa, кассатка, kassatka, "
+      "штрих-м, shtrih-m, штрих м, штрихм, shtrih m, штрих-м bilan farqi, чем лучше штрих-м, "
       "evotor bilan farqi, bizda evotor, у нас эвотор, чем лучше эвотор, чем лучше атол, онлайн касса россия, 54-фз",
       ("Rossiya onlayn-kassalari", "Онлайн-кассы России", "Хазинаҳои онлайни Русия", "Russian online tills"),
-      "<b>Bito va Rossiya onlayn-kassalari</b> (Evotor, ATOL/Frontol, Dreamkas, LiteBox)\n✅ <b>Kuchli tomoni:</b> Rossiya talablariga (54-FZ onlayn-kassa, «Chestniy znak» markirovkasi, EGAIS) tayyor; "
-      "Evotor'da ilovalar do'koni bor, ATOL — fiskal uskunalar va Frontol kassa dasturi; tez va oddiy boshlanadi.\n"
+      "<b>Bito va Rossiya onlayn-kassalari</b> (Evotor, ATOL/Frontol, Shtrih-M, Dreamkas, LiteBox)\n✅ <b>Kuchli tomoni:</b> Rossiya talablariga (54-FZ onlayn-kassa, «Chestniy znak» markirovkasi, EGAIS) tayyor; "
+      "Evotor'da ilovalar do'koni bor, ATOL va Shtrih-M — fiskal uskunalar, Frontol — ATOL kassa dasturi; tez va oddiy boshlanadi.\n"
       "🚀 <b>Bito ustunligi:</b> bizning mintaqa uchun yaratilgan — Rossiya qonunchiligiga bog'langan funksiyalar sizga kerak emas; kassa bilan birga to'liq ERP (ombor, ta'minot, moliya, CRM), "
       "nasiya, ko'p valyuta, BiOne. Fiskal (soliq) talablari bo'yicha mutaxassis aniqlaydi.\n"
       "💬 «Bu kassalar Rossiya do'koni uchun yaxshi. Bizning bozorda esa kassadan tashqari butun biznesni yuritadigan tizim kerak.»",
-      "<b>Bito и онлайн-кассы России</b> (Эвотор, АТОЛ/Frontol, Дримкас, LiteBox)\n✅ <b>Сильная сторона:</b> готовы к требованиям России (54-ФЗ, маркировка «Честный знак», ЕГАИС); "
-      "у Эвотора есть магазин приложений, АТОЛ — фискальное оборудование и кассовая программа Frontol; быстрый и простой старт.\n"
+      "<b>Bito и онлайн-кассы России</b> (Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox)\n✅ <b>Сильная сторона:</b> готовы к требованиям России (54-ФЗ, маркировка «Честный знак», ЕГАИС); "
+      "у Эвотора есть магазин приложений, АТОЛ и Штрих-М — фискальное оборудование, Frontol — кассовая программа АТОЛ; быстрый и простой старт.\n"
       "🚀 <b>Преимущества Bito:</b> создан для нашего региона — функции под законы России вам не нужны; вместе с кассой полноценная ERP (склад, снабжение, финансы, CRM), "
       "рассрочка, мультивалютность, BiOne. Фискальные (налоговые) требования уточнит специалист.\n"
       "💬 «Эти кассы хороши для магазина в России. На нашем рынке нужна система, которая ведёт весь бизнес, а не только кассу.»",
-      "<b>Bito ва хазинаҳои онлайни Русия</b> (Эвотор, АТОЛ/Frontol, Дримкас, LiteBox)\n✅ <b>Тарафи қавӣ:</b> ба талаботи Русия (54-ФЗ, тамғагузории «Честный знак», ЕГАИС) тайёранд; "
-      "Эвотор мағозаи барномаҳо дорад, АТОЛ — таҷҳизоти фискалӣ ва барномаи хазинаи Frontol; оғози зуд ва содда.\n"
+      "<b>Bito ва хазинаҳои онлайни Русия</b> (Эвотор, АТОЛ/Frontol, Штрих-М, Дримкас, LiteBox)\n✅ <b>Тарафи қавӣ:</b> ба талаботи Русия (54-ФЗ, тамғагузории «Честный знак», ЕГАИС) тайёранд; "
+      "Эвотор мағозаи барномаҳо дорад, АТОЛ ва Штрих-М — таҷҳизоти фискалӣ, Frontol — барномаи хазинаи АТОЛ; оғози зуд ва содда.\n"
       "🚀 <b>Бартарии Bito:</b> барои минтақаи мо сохта шудааст — функсияҳои қонунҳои Русия ба шумо лозим нестанд; бо хазина ERP-и пурра (анбор, таъминот, молия, CRM), "
       "насия, чандасъора, BiOne. Талаботи фискалиро (андоз) мутахассис муайян мекунад.\n"
       "💬 «Ин хазинаҳо барои мағоза дар Русия хубанд. Дар бозори мо системае лозим аст, ки тамоми тиҷоратро мебарад, на танҳо хазинаро.»",
-      "<b>Bito vs Russian online tills</b> (Evotor, ATOL/Frontol, Dreamkas, LiteBox)\n✅ <b>Strengths:</b> ready for Russian requirements (54-FZ, “Chestny Znak” labelling, EGAIS); "
-      "Evotor has an app store, ATOL makes fiscal hardware and the Frontol till software; quick and simple start.\n"
+      "<b>Bito vs Russian online tills</b> (Evotor, ATOL/Frontol, Shtrih-M, Dreamkas, LiteBox)\n✅ <b>Strengths:</b> ready for Russian requirements (54-FZ, “Chestny Znak” labelling, EGAIS); "
+      "Evotor has an app store, ATOL and Shtrih-M make fiscal hardware, Frontol is ATOL's till software; quick and simple start.\n"
       "🚀 <b>Bito advantages:</b> built for our region — you do not need features tied to Russian law; a full ERP next to the till (stock, purchasing, finance, CRM), "
       "instalments, multi-currency, BiOne. A specialist confirms the fiscal (tax) requirements.\n"
       "💬 “These tills are good for a shop in Russia. Our market needs a system that runs the whole business, not just the till.”",
       more=("m_pos", "fiscal", "hardware")),
 
     E("comp_kontur_saby", "competitor",
-      "kontur market, контур маркет, контур.маркет, kontur, контур, saby, саби, сбис, sbis, тензор, tensor, bizda sbis, bizda сбис, у нас сбис, чем лучше сбис, чем лучше контур, "
+      "kontur, контур, saby, саби, сбис, sbis, тензор, tensor, bizda sbis, bizda сбис, bizda kontur, у нас сбис, у нас контур, чем лучше сбис, чем лучше контур, "
       "sbis bilan farqi, сбис bilan farqi, kontur bilan farqi, saby bilan farqi",
       ("Kontur.Market va Saby", "Контур.Маркет и Saby", "Контур.Маркет ва Saby", "Kontur.Market & Saby"),
       "<b>Bito va Kontur.Market / Saby (SBIS)</b>\n✅ <b>Kuchli tomoni:</b> Rossiyaning yirik bulutli servislari. Kontur.Market — do'kon uchun kassa, qoldiq, markirovka va EGAIS; "
@@ -455,6 +569,7 @@ ENTRIES = [
     # ------------------------------------------------------------------ dunyo: POS va ochiq kod
     E("comp_global_pos", "competitor",
       "square, square pos, shopify, shopify pos, lightspeed, toast pos, clover pos, clover, vend, revel, сквер, шопифай, лайтспид, кловер, "
+      "clover bilan farqi, bizda clover, чем лучше clover, toast bilan farqi, bizda toast, чем лучше toast, bizda square, bizda shopify, "
       "square bilan farqi, shopify bilan farqi, чем лучше shopify, чем лучше square, чем лучше lightspeed",
       ("Xalqaro POS tizimlari", "Зарубежные POS-системы", "POS-ҳои хориҷӣ", "Global POS systems"),
       "<b>Bito va xalqaro POS'lar</b> (Square, Shopify POS, Lightspeed, Toast, Clover)\n✅ <b>Kuchli tomoni:</b> chiroyli va qulay, to'lov qabul qilish bilan birga, katta ilovalar do'koni; "
@@ -533,21 +648,22 @@ ENTRIES = [
     E("comp_kz", "competitor",
       "wipon, випон, umag, юмаг, умаг, rekassa, рекасса, webkassa, вебкасса, prosklad, просклад, qozog'iston dasturlari, "
       "wipon bilan farqi, umag bilan farqi, bizda wipon, bizda umag, чем лучше wipon, чем лучше umag, "
+      "paloma365, палома365, paloma365 bilan farqi, чем лучше paloma365, "
       "казахстанские программы, программы казахстана, барномаҳои қазоқистон, kazakhstan software",
       ("Qozog'iston dasturlari", "Программы Казахстана", "Барномаҳои Қазоқистон", "Kazakhstan software"),
-      "<b>Bito va Qozog'iston dasturlari</b> (Wipon, Umag, reKassa, Webkassa, ProSklad)\n✅ <b>Kuchli tomoni:</b> Qozog'iston onlayn-kassa va OFD talablariga tayyor, oddiy va tez boshlanadi; "
+      "<b>Bito va Qozog'iston dasturlari</b> (Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365)\n✅ <b>Kuchli tomoni:</b> Qozog'iston onlayn-kassa va OFD talablariga tayyor, oddiy va tez boshlanadi; "
       "Wipon — 1C va ProSklad bilan integratsiya, Umag — kassa va ombor hisobi, Kaspi — to'lov ekotizimi.\n"
       "🚀 <b>Bito ustunligi:</b> ular Qozog'iston soliq tizimiga bog'langan; Bito Tojikiston, O'zbekiston va Qozog'istonda ishlaydi — kassa + to'liq ERP, nasiya, ko'p valyuta va BiOne bitta tizimda, "
       "mahalliy jamoa sozlab beradi.\n💬 «Qozog'iston kassasi — Qozog'iston uchun. Bito — mintaqadagi biznesingizni bitta tizimda boshqarish uchun.»",
-      "<b>Bito и программы Казахстана</b> (Wipon, Umag, reKassa, Webkassa, ProSklad)\n✅ <b>Сильная сторона:</b> готовы к требованиям Казахстана по онлайн-кассам и ОФД, простой и быстрый старт; "
+      "<b>Bito и программы Казахстана</b> (Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365)\n✅ <b>Сильная сторона:</b> готовы к требованиям Казахстана по онлайн-кассам и ОФД, простой и быстрый старт; "
       "Wipon — интеграция с 1С и ProSklad, Umag — касса и складской учёт, Kaspi — платёжная экосистема.\n"
       "🚀 <b>Преимущества Bito:</b> они завязаны на налоговую систему Казахстана; Bito работает в Таджикистане, Узбекистане и Казахстане — касса + полноценная ERP, рассрочка, мультивалютность и BiOne в одной системе, "
       "настраивает местная команда.\n💬 «Казахстанская касса — для Казахстана. Bito — чтобы вести ваш бизнес в регионе в одной системе.»",
-      "<b>Bito ва барномаҳои Қазоқистон</b> (Wipon, Umag, reKassa, Webkassa, ProSklad)\n✅ <b>Тарафи қавӣ:</b> ба талаботи Қазоқистон оид ба хазинаҳои онлайн ва ОФД тайёранд, оғози содда ва зуд; "
+      "<b>Bito ва барномаҳои Қазоқистон</b> (Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365)\n✅ <b>Тарафи қавӣ:</b> ба талаботи Қазоқистон оид ба хазинаҳои онлайн ва ОФД тайёранд, оғози содда ва зуд; "
       "Wipon — интегратсия бо 1С ва ProSklad, Umag — хазина ва ҳисоби анбор, Kaspi — экосистемаи пардохт.\n"
       "🚀 <b>Бартарии Bito:</b> онҳо ба низоми андози Қазоқистон вобастаанд; Bito дар Тоҷикистон, Ӯзбекистон ва Қазоқистон кор мекунад — хазина + ERP-и пурра, насия, чандасъора ва BiOne дар як система, "
       "дастаи маҳаллӣ танзим мекунад.\n💬 «Хазинаи Қазоқистон — барои Қазоқистон. Bito — барои идораи тиҷорати шумо дар минтақа дар як система.»",
-      "<b>Bito vs Kazakhstan software</b> (Wipon, Umag, reKassa, Webkassa, ProSklad)\n✅ <b>Strengths:</b> ready for Kazakhstan's online-till and fiscal data operator rules, simple and quick to start; "
+      "<b>Bito vs Kazakhstan software</b> (Wipon, Umag, reKassa, Webkassa, ProSklad, Paloma365)\n✅ <b>Strengths:</b> ready for Kazakhstan's online-till and fiscal data operator rules, simple and quick to start; "
       "Wipon integrates with 1C and ProSklad, Umag covers the till and stock, Kaspi is a payments ecosystem.\n"
       "🚀 <b>Bito advantages:</b> they are tied to Kazakhstan's tax system; Bito works in Tajikistan, Uzbekistan and Kazakhstan — POS + full ERP, instalments, multi-currency and BiOne in one system, "
       "set up by a local team.\n💬 “A Kazakh till is for Kazakhstan. Bito runs your business across the region in one system.”",
@@ -580,22 +696,23 @@ ENTRIES = [
 
     E("comp_uz_other", "competitor",
       "o'zbekiston dasturlari, o'zbek dasturlari, uzbek dasturlari, узбекские программы, программы узбекистана, барномаҳои ӯзбекистон, uzbekistan software, "
-      "x2pos, busoft, бусофт, mirasoft, мирасофт, mirasoft erp, mirasoft bilan farqi, bizda mirasoft, чем лучше mirasoft",
+      "x2pos, busoft, бусофт, mirasoft, мирасофт, mirasoft erp, mirasoft bilan farqi, bizda mirasoft, чем лучше mirasoft, "
+      "multikassa, мультикасса, multikassa bilan farqi, чем лучше multikassa",
       ("O'zbekiston dasturlari", "Программы Узбекистана", "Барномаҳои Ӯзбекистон", "Uzbekistan software"),
       "<b>O'zbekiston dasturlari</b>\n✅ Mahalliy bozor kuchli va raqobatli: <b>Billz</b>, <b>Smartup</b>, <b>Regos</b>, <b>mDokon</b>, <b>RAOS</b>, <b>PosPoint</b>, <b>Optimo</b>, "
-      "<b>BirLiy</b>, <b>Zifra</b>, shuningdek x2pos, Busoft, Mirasoft ERP — har biri o'z segmentida yaxshi.\n"
+      "<b>BirLiy</b>, <b>Zifra</b>, shuningdek x2pos, Busoft, Mirasoft ERP, Multikassa — har biri o'z segmentida yaxshi.\n"
       "🚀 <b>Bito farqi:</b> ko'pchiligi kassa yoki savdo hisobi bilan cheklanadi; Bito — kassa + to'liq ERP + CRM + BiOne bitta platformada, 2 000 dan ortiq kompaniya ishlatadi, "
       "Tojikiston va Qozog'istonda ham ishlaydi.\nQaysi biri bilan solishtiraylik? Har biri haqida alohida aytaman.",
       "<b>Программы Узбекистана</b>\n✅ Местный рынок сильный и конкурентный: <b>Billz</b>, <b>Smartup</b>, <b>Regos</b>, <b>mDokon</b>, <b>RAOS</b>, <b>PosPoint</b>, <b>Optimo</b>, "
-      "<b>BirLiy</b>, <b>Zifra</b>, а также x2pos, Busoft, Mirasoft ERP — каждая хороша в своём сегменте.\n"
+      "<b>BirLiy</b>, <b>Zifra</b>, а также x2pos, Busoft, Mirasoft ERP, Multikassa — каждая хороша в своём сегменте.\n"
       "🚀 <b>Отличие Bito:</b> большинство ограничено кассой или торговым учётом; Bito — касса + полноценная ERP + CRM + BiOne на одной платформе, им пользуются более 2 000 компаний, "
       "работает также в Таджикистане и Казахстане.\nС какой сравним? Расскажу про каждую отдельно.",
       "<b>Барномаҳои Ӯзбекистон</b>\n✅ Бозори маҳаллӣ қавӣ ва рақобатнок аст: <b>Billz</b>, <b>Smartup</b>, <b>Regos</b>, <b>mDokon</b>, <b>RAOS</b>, <b>PosPoint</b>, <b>Optimo</b>, "
-      "<b>BirLiy</b>, <b>Zifra</b>, инчунин x2pos, Busoft, Mirasoft ERP — ҳар кадом дар сегменти худ хуб аст.\n"
+      "<b>BirLiy</b>, <b>Zifra</b>, инчунин x2pos, Busoft, Mirasoft ERP, Multikassa — ҳар кадом дар сегменти худ хуб аст.\n"
       "🚀 <b>Фарқи Bito:</b> аксарашон бо хазина ё ҳисоби савдо маҳдуданд; Bito — хазина + ERP-и пурра + CRM + BiOne дар як платформа, зиёда аз 2 000 ширкат истифода мебарад, "
       "дар Тоҷикистон ва Қазоқистон ҳам кор мекунад.\nБо кадомаш муқоиса кунем? Дар бораи ҳар кадом алоҳида мегӯям.",
       "<b>Uzbekistan software</b>\n✅ A strong, competitive local market: <b>Billz</b>, <b>Smartup</b>, <b>Regos</b>, <b>mDokon</b>, <b>RAOS</b>, <b>PosPoint</b>, <b>Optimo</b>, "
-      "<b>BirLiy</b>, <b>Zifra</b>, plus x2pos, Busoft, Mirasoft ERP — each is good in its segment.\n"
+      "<b>BirLiy</b>, <b>Zifra</b>, plus x2pos, Busoft, Mirasoft ERP, Multikassa — each is good in its segment.\n"
       "🚀 <b>How Bito differs:</b> most are limited to the till or trade accounting; Bito is POS + full ERP + CRM + BiOne on one platform, used by over 2 000 companies, "
       "and also works in Tajikistan and Kazakhstan.\nWhich one shall we compare? I can cover each separately.",
       more=("comp_billz", "comp_smartup", "comp_zifra")),

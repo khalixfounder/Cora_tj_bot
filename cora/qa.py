@@ -362,6 +362,11 @@ ANSWER_MIN = 2.2          # shundan past ball — javob emas
 CLARIFY_MIN = 1.3         # shu oraliqda — "qaysi mavzu?" tugmalari
 MARGIN = 1.25             # birinchi natija ikkinchisidan kamida shuncha marta kuchli bo'lsa — aniq javob
 AUTO_MIN = 3.4            # mention'siz (guruhda o'zi aralashganda) — faqat juda ishonchli moslik
+# javobi «qaysi dastur bilan solishtiraylik?» bilan tugaydigan yozuvlar: mijozning keyingi qisqa xabari (dastur nomi) shu savolga javob
+ASK_WHICH = frozenset({"comp_which", "comp_catalog", "comp_overview", "comp_russia", "comp_world", "comp_tj_market", "comp_uz_other",
+                       "comp_restaurant_pos", "crm_systems"})
+COMPARE_IDS = frozenset({"o_1c", "excel_switch", "o_competitor"})      # «competitor» guruhidan tashqari taqqoslash javoblari
+EXACT_ONLY = frozenset({"comp_which"})       # faqat so'rov kalit iboraning AYNAN o'zi bo'lsa (dastur nomi qo'shilgan savolni o'g'irlamasin)
 
 
 @dataclass
@@ -472,6 +477,12 @@ class QA:
     def _qtokens(text: str) -> List[str]:
         return [t for t in dict.fromkeys(tokens(text)) if t not in STOP][:30]
 
+    def compare_reply(self, text: str, lang: str) -> Optional[Answer]:
+        """«Qaysi dastur bilan?» savoliga mijoz javobi («1C», «iiko», «Excel»): taqqoslash yozuvi topilsa — o'sha javob, aks holda None."""
+        ans = self.ask(text, lang)
+        e = self._by_id.get(ans.entry_id or "") if ans.kind == "answer" else None
+        return ans if e is not None and (e.group == "competitor" or e.id in COMPARE_IDS) else None
+
     def _exact_elsewhere(self, qt: List[str]) -> bool:
         """So'rov «about»dan boshqa yozuvning kalit iborasi bilan AYNAN bir xil ("menga qaysi tizim kerak") — umumiy tanishtiruv yorlig'i ishlamaydi."""
         self._rebuild()
@@ -489,6 +500,8 @@ class QA:
         how = any(t in _HOW for t in tokens(text, 30))                  # "как" to'xtash so'zi — shuning uchun to'liq matndan
         out: List[Tuple[float, Entry, int]] = []
         for ix in self._ix:
+            if ix.entry.id in EXACT_ONLY and qtuple not in ix.keyset:
+                continue                                                 # «farqi nima?» faqat O'ZI so'ralsa; «бо Billz фарқ чист?» — Billz javobi
             matched: Dict[str, float] = {}
             n_content = 0
             for q in qt:
@@ -545,7 +558,7 @@ class QA:
             text += "\n\n" + SRC_LINE[lang]
         elif e.src == "press":
             text += "\n\n" + PRESS_LINE[lang]
-        more = tuple((m, self._by_id[m].title.get(lang) or self._by_id[m].title["uz"]) for m in e.more if m in self._by_id)[:3]
+        more = tuple((m, self._by_id[m].title.get(lang) or self._by_id[m].title["uz"]) for m in e.more if m in self._by_id)[:6]
         return Answer("answer", e.id, text, more, score)
 
     def ask(self, text: str, lang: str, min_score: float = 0.0) -> Answer:
