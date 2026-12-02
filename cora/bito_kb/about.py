@@ -381,6 +381,7 @@ ENTRIES = [
       more=("price", "contacts")),
 
     E("hardware", "about",
+      "shtrix kod, shtrixkod, shtrix kod skaneri, штрих-код, штрихкод, штрих-коды, работает со штрих-кодами, сканер штрих-кода, "
       "printer, skaner, tarozi, kassa apparati, chek printer, shtrix kod, qurilma, jihoz, uskuna, fiskal apparat, planshet kassa, "
       "принтер, сканер, весы, кассовый аппарат, штрихкод, оборудование, фискальный регистратор, "
       "принтери чек, скенер, тарозу, дастгоҳ, таҷҳизот, штрихкод, "
@@ -482,6 +483,7 @@ ENTRIES = [
       more=("connect", "migration", "price"), dyn="timeline"),
 
     E("fiscal", "admin",
+      "qqs, qqs hisoblaydimi, qqs bormi, qqs hisobi, soliq hisoblaydimi, soliq stavkasi, ндс, ндс считает, ставка ндс, vat, tax rate, "
       "soliq, fiskal, fiskal kassa, soliq hisoboti, qqs, soliq bilan integratsiya, soliq qo'mitasi, soliq to'lash, "
       "налог, налоги, фискальный, фискальная касса, ндс, налоговая отчётность, налоговый комитет, интеграция с налоговой, "
       "андоз, фискалӣ, ҳисоботи андоз, комитети андоз, пайвастшавӣ бо андоз, "
@@ -548,6 +550,7 @@ ENTRIES = [
 
     E("o_1c", "objection",
       "1c bor, 1c da ishlayman, 1c dan farqi, 1c yaxshi, 1c bilan solishtirish, 1c dan qanday farq qiladi, 1c ishlataman, 1c ishlatamiz, "
+      "1c da ishlaymiz, 1c da ishlayapmiz, 1c ga o'xshaydimi, 1c ga o'xshash, "
       "у меня 1с, чем лучше 1с, отличие от 1с, мы работаем в 1с, 1с или bito, сравнение с 1с, у нас 1с, "
       "ман 1c дорам, аз 1c фарқ, фарқи бо 1c, 1c истифода мебарам, "
       "i have 1c, difference from 1c, we use 1c, 1c vs bito, compare with 1c",

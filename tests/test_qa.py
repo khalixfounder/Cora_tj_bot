@@ -164,7 +164,7 @@ COMPETITORS = [("Billz", "comp_billz"), ("MoySklad", "comp_moysklad"), ("1C", "o
                ("Zoho", "comp_zoho"), ("QuickBooks", "comp_accounting"), ("Square", "comp_global_pos"), ("Shopify", "comp_global_pos"),
                ("Lightspeed", "comp_global_pos"), ("Loyverse", "comp_loyverse"), ("ERPNext", "comp_erpnext"), ("Wipon", "comp_kz"), ("Umag", "comp_kz"),
                ("Zifra", "comp_zifra"), ("Mirasoft", "comp_uz_other")]
-# Foydalanuvchi talabi: bot kamida 34+ POS/ERP dasturini bilsin — (so'rovdagi nomi, javob yozuvi, javob matnida tilga olinishi)
+# Foydalanuvchi talabi: bot kamida 35 ta POS/ERP dasturini bilsin — (so'rovdagi nomi, javob yozuvi, javob matnida tilga olinishi)
 PROGRAMS = [("Billz", "comp_billz", "Billz"), ("Smartup", "comp_smartup", "Smartup"), ("Regos", "comp_regos", "Regos"), ("mDokon", "comp_mdokon", "mDokon"),
             ("RAOS", "comp_raos", "RAOS"), ("PosPoint", "comp_pospoint", "PosPoint"), ("Optimo", "comp_optimo", "Optimo"), ("BirLiy", "comp_birliy", "BirLiy"),
             ("VKassa", "comp_cheap_pos", "VKassa"), ("Zifra", "comp_zifra", "Zifra"), ("x2pos", "comp_uz_other", "x2pos"), ("Busoft", "comp_uz_other", "Busoft"),
@@ -203,6 +203,155 @@ def test_retrieval_accuracy_across_languages_scripts_and_typos(tmp_path):
         assert engine.ask(q, "uz").kind != "answer", q
 
 
+# Foydalanuvchi talabi: bot BITO'ni «ichak-chovog'igacha» bilsin. Har bir funksiya bo'yicha mijozning oddiy savoli → aynan o'sha karta.
+# «savol | to'g'ri yozuv(lar)» — bir nechta id bo'lsa, har biri to'g'ri javob hisoblanadi.
+BITO_EXAM = """\
+Stol bron qilish bormi? | m_restaurant
+Есть бронирование столов? | m_restaurant
+Qadoqlab sotish bormi, masalan blok yoki karobka? | catalog
+Можно продавать упаковками, блок или коробка? | catalog
+O'lchov birliklari bormi, kg va metrda sotsa bo'ladimi? | catalog
+Единицы измерения есть, кг и метры? | catalog
+QQS hisoblaydimi? | fiscal
+НДС считает? | fiscal
+Kassir narxni o'zgartirib sotsa bilamanmi? | p_prices
+Если кассир изменит цену, я узнаю? | p_prices
+ABC tahlil bormi? | m_analytics
+ABC XYZ анализ есть? | m_analytics
+Mijozlarga teg qo'ysa bo'ladimi? | m_crm
+Теги для клиентов есть? | m_crm
+Mijozlarga SMS yuborsa bo'ladimi? | p_loyalty notify m_marketing
+SMS рассылка клиентам есть? | p_loyalty notify m_marketing
+Qarzdorlarga eslatma yuboradimi? | p_debts
+Напоминания должникам есть? | p_debts
+Smena ochish va yopish bormi? | cashdesks
+Открытие и закрытие смены есть? | cashdesks
+Hisob-faktura chiqarsa bo'ladimi? | sales_orders
+Можно выставить счёт-фактуру? | sales_orders
+Ishlab chiqarish rejasi tuzsa bo'ladimi? | m_production
+План производства можно составить? | m_production
+Yarim tayyor mahsulot hisobi bormi? | m_production
+Учёт полуфабрикатов есть? | m_production
+Boshqa firmamizga tovar o'tkazsa bo'ladimi? | multi_entity
+Перемещение товара между нашими юрлицами? | multi_entity
+Mijozlarni toifalarga ajratsa bo'ladimi? | m_crm
+Категории клиентов есть? | m_crm
+Buyurtma statuslari bormi? | sales_orders
+Статусы заказов есть? | sales_orders
+Foyda va zarar hisoboti bormi? | m_finance
+Отчёт о прибылях и убытках есть? | m_finance
+Pul oqimi hisoboti bormi? | m_finance
+Отчёт движения денежных средств? | m_finance
+Valyuta ayirboshlash bormi? | multi_currency h_expense
+Обмен валюты в кассе есть? | multi_currency h_expense
+Xarajatlarni qanday kiritaman? | h_expense
+Как внести расходы? | h_expense
+Nasiyaga sotsa bo'ladimi? | installments
+Продажа в рассрочку есть? | installments
+Shtrix-kod bilan ishlaydimi? | hardware
+Работает со штрих-кодами? | hardware
+Yetkazib beruvchiga tovar qaytarish bormi? | h_returns
+Возврат поставщику есть? | h_returns
+Xarid buyurtmasi bormi? | m_purchasing
+Заказ поставщику есть? | m_purchasing
+Eng ko'p sotilgan tovarlar hisoboti bormi? | m_analytics
+Отчёт по топ товарам есть? | m_analytics
+Xodimlar bo'yicha savdo hisoboti bormi? | reports m_staff
+Отчёт продаж по сотрудникам? | reports m_staff
+To'lov turlari bo'yicha hisobot bormi? | payments reports
+Отчёт по способам оплаты? | payments reports
+Marshrut varaqasi bormi? | h_techmap m_production
+Маршрутный лист в производстве есть? | h_techmap m_production
+Rollar va huquqlar bormi? | m_staff
+Права доступа и роли есть? | m_staff
+Narx turlari bormi, ulgurji va chakana? | m_pricing
+Оптовые и розничные цены есть? | m_pricing
+Nakladnoyni Excel shablonda chop etsa bo'ladimi? | custom_fields
+Печать накладной по шаблону Excel? | custom_fields
+Hujjatga fayl yoki rasm biriktirsa bo'ladimi? | files
+Можно прикрепить файл к документу? | files
+Mijoz balansi va qarzi ko'rinadimi? | p_debts
+Видно баланс и долг клиента? | p_debts
+Do'konda bo'limlar bormi? | cashdesks m_restaurant
+Секции или отделы в магазине есть? | cashdesks m_restaurant
+Ochiq cheklar bormi? | m_restaurant
+Открытые чеки есть? | m_restaurant
+Mijozdan tovar qaytarib olish bormi? | h_returns
+Возврат от покупателя есть? | h_returns
+Tarozi ulasa bo'ladimi? | hardware
+Весы подключаются? | hardware
+Yaroqlilik muddatini kuzatadimi? | p_expiry
+Сроки годности отслеживает? | p_expiry
+Partiya hisobi bormi? | m_warehouse
+Партионный учёт есть? | m_warehouse
+IMEI yoki seriya raqami hisobi bormi? | m_marking custom_fields sector_phones
+Учёт серийных номеров и IMEI? | m_marking custom_fields sector_phones
+Chek printer ulasa bo'ladimi? | hardware
+Чековый принтер подключается? | hardware
+Inventarizatsiya qanday qilinadi? | h_revision
+Как провести инвентаризацию? | h_revision
+Akt sverka qilsa bo'ladimi? | h_reconciliation
+Акт сверки есть? | h_reconciliation
+Keshbek tizimi bormi? | h_cashback
+Кэшбэк для клиентов есть? | h_cashback
+Agentlar bo'yicha hisobot bormi? | p_agents m_distribution
+Отчёт по торговым агентам? | p_agents m_distribution
+Sotilmagan tovarlar hisoboti bormi? | unsold
+Отчёт непроданных товаров? | unsold
+Minimal qoldiq ogohlantirishi bormi? | min_stock
+Уведомление о минимальном остатке? | min_stock
+Telegram bot orqali buyurtma olsa bo'ladimi? | tg_bots sales_orders
+Заказы через телеграм бот? | tg_bots sales_orders
+Oylik maosh hisoblaydimi? | salary
+Расчёт зарплаты есть? | salary
+Kim nima o'zgartirganini ko'rsa bo'ladimi? | audit_log
+Видно кто что изменил? | audit_log
+Mahsulot variantlari bormi, rang va o'lcham? | variants
+Варианты товара, цвет и размер? | variants
+Qo'shimcha xarajatni tannarxga qo'shsa bo'ladimi? | landed_cost
+Доп расходы в себестоимость? | landed_cost
+Vazifalar va eslatmalar bormi? | tasks
+Задачи для сотрудников есть? | tasks
+Kassalar bo'yicha kirim chiqim ko'rinadimi? | m_finance cashdesks
+Приход и расход по кассам? | m_finance cashdesks
+Chegirma qilsa bo'ladimi? | h_discount m_pricing p_prices
+Скидки можно настроить? | h_discount m_pricing p_prices
+Narxni ommaviy o'zgartirsa bo'ladimi? | p_prices m_pricing
+Массовое изменение цен есть? | p_prices m_pricing
+Ombor sozlamalari qanday? | settings
+Настройки склада какие? | settings
+Savdo sozlamalari qanday? | settings
+Настройки продаж какие? | settings
+Mijoz kartasida nima bor? | m_crm
+Что есть в карточке клиента? | m_crm
+Dashboard bormi? | m_analytics reports
+Дашборд есть? | m_analytics reports
+Har bir savdo haqida telefonimga xabar keladimi? | notify
+Уведомления о продажах в телеграм есть? | notify
+Mijoz kutayotgan tovar kelsa xabar beradimi? | notify
+Kassadan kassaga pul o'tkazsa bo'ladimi? | h_expense
+Katta xarajatni tasdiqlash bormi? | h_expense settings
+Minimal narxdan past sotishni taqiqlasa bo'ladimi? | p_prices settings
+Xarajatga chek rasmini biriktirsa bo'ladimi? | files h_expense
+Bito sozlamalari qanday? | settings
+Hisobot boti nima? | notify
+"""
+
+
+def test_bito_exam_every_feature_question_lands_on_the_right_card(tmp_path):
+    """BITO'ning har bir funksiyasi (BITO API'dagi bo'limlar bo'yicha) — oddiy savolga aynan o'sha karta yoki birinchi tugma."""
+    engine, bad = qa(tmp_path), []
+    lines = BITO_EXAM.strip().splitlines()
+    for line in lines:
+        q, ids = (s.strip() for s in line.rsplit("|", 1))
+        a = engine.ask(q, "uz")
+        got = a.entry_id if a.kind == "answer" else (a.options[0][0] if a.kind == "clarify" and a.options else None)
+        if got not in ids.split():
+            bad.append((q, ids, a.kind, a.entry_id, [i for i, _ in a.options]))
+    assert bad == []
+    assert len(lines) >= 120 and sum(engine.ask(ln.rsplit("|", 1)[0], "uz").kind == "answer" for ln in lines) >= 0.97 * len(lines)
+
+
 @pytest.mark.parametrize("lang,template", [("uz", "{} bilan farqi nima?"), ("ru", "чем вы лучше чем {}?"), ("uz", "bizda {} bor")])
 def test_every_competitor_from_the_bito_analysis_has_its_own_answer(tmp_path, lang, template):
     engine = qa(tmp_path)
@@ -212,14 +361,26 @@ def test_every_competitor_from_the_bito_analysis_has_its_own_answer(tmp_path, la
 
 
 @pytest.mark.parametrize("lang,template", [("uz", "{} bilan farqi nima?"), ("ru", "чем вы лучше чем {}?"), ("uz", "{}")])
-def test_bot_knows_at_least_34_pos_and_erp_programs(tmp_path, lang, template):
-    """Kamida 34 ta POS/ERP dasturi: har biri o'z (yoki o'z guruhi) javobiga tushadi va javobda aynan shu dastur tilga olinadi."""
-    assert len(PROGRAMS) >= 34 and len({n for n, _, _ in PROGRAMS}) == len(PROGRAMS)
+def test_bot_knows_at_least_35_pos_and_erp_programs(tmp_path, lang, template):
+    """Kamida 35 ta POS/ERP dasturi: har biri o'z (yoki o'z guruhi) javobiga tushadi va javobda aynan shu dastur tilga olinadi."""
+    assert len(PROGRAMS) >= 35 and len({n for n, _, _ in PROGRAMS}) == len(PROGRAMS)
     engine, by = qa(tmp_path), {e.id: e for e in ENTRIES}
     for name, eid, mention in PROGRAMS:
         a = engine.ask(template.format(name), lang)
         assert a.kind == "answer" and a.entry_id == eid, (name, a.kind, a.entry_id, a.options)
         assert any(mention.lower() in t.lower() for t in by[eid].text.values()), (name, eid)
+
+
+@pytest.mark.parametrize("template", ["{}dan farqi nima?", "{}ga o'xshaydimi?", "{}ni ishlatamiz", "{}'dan nimasi yaxshi?", "{}da ishlaymiz"])
+def test_program_name_with_a_glued_uzbek_suffix_is_still_recognised(tmp_path, template):
+    """«Odoodan farqi nima?», «SAPda ishlaymiz», «QuickBooksni ishlatamiz» — qo'shimcha yopishsa ham o'sha dastur; umumiy so'z
+    («ishlatamiz», «yaxshi») 1C'ga, «Tillypad» — «tili»ga, «Clover» — «slow»ga, «QuickBooks» — «Quick Resto»ga adashmaydi."""
+    engine = qa(tmp_path)
+    for name, eid, _ in PROGRAMS:
+        if not re.fullmatch(r"[A-Za-z0-9 _]+", name):
+            continue                                                                   # kirillcha nomga lotin qo'shimchasi yozilmaydi
+        a = engine.ask(template.format(name), "uz")
+        assert a.kind == "answer" and a.entry_id == eid, (template.format(name), a.kind, a.entry_id, a.options)
 
 
 def test_competitor_answers_are_respectful_and_quote_no_prices():
@@ -307,7 +468,7 @@ def test_question_mid_audit_is_answered_from_kb_and_the_audit_question_comes_bac
 
 
 def test_difference_question_asks_which_program_then_compares_with_the_named_one(tmp_path):
-    """«farqi nima?» — bot avval «qaysi dastur bilan?» deb so'raydi (6 tugma), audit savolini aralashtirmaydi; «1C» deb yozilsa — 1C bilan taqqoslash."""
+    """«farqi nima?» — bot avval «qaysi dastur bilan?» deb so'raydi (7 tugma, Odoo ham), audit savolini aralashtirmaydi; «1C» deb yozilsa — 1C bilan taqqoslash."""
     cora, st, ctx = tbot(tmp_path)
     first = _start_audit(cora, ctx)
     n = len(cora.bot.sent)
@@ -315,7 +476,7 @@ def test_difference_question_asks_which_program_then_compares_with_the_named_one
     sent = cora.bot.sent[n:]
     assert len(sent) == 1 and "Qaysi dastur bilan solishtiryapsiz" in sent[0][1]                 # faqat savol — audit savoli qo'shilmaydi
     kb = sent[0][2]["reply_markup"].inline_keyboard
-    assert [len(r) for r in kb] == [2, 2, 2] and kb[0][0].callback_data == "qa:uz:o_1c"
+    assert [len(r) for r in kb] == [2, 2, 2, 1] and kb[0][0].callback_data == "qa:uz:o_1c" and kb[3][0].callback_data == "qa:uz:comp_odoo"
     n = len(cora.bot.sent)
     run(cora.on_text(tg_update(text="1C"), ctx))                                                  # dastur nomi — o'sha savolga javob
     texts = [t for _, t, _ in cora.bot.sent[n:]]

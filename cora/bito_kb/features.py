@@ -90,6 +90,7 @@ ENTRIES = [
       more=("catalog", "export", "sector_phones")),
 
     E("min_stock", "module",
+      "minimal qoldiq, minimal qoldiq ogohlantirishi, уведомление о минимальном остатке, минимальный остаток, "
       "minimal qoldiq, eng yaxshi tovar tugab qoladi, tovar tugab qoladi, tovar tugab qolyapti, tugashidan oldin ogohlantirish, erta ogohlantirish, tovar tugasa xabar, qoldiq kamaysa xabar, "
       "nima olish kerak, qancha olish kerak, "
       "минимальный остаток, товар заканчивается, ходовой товар заканчивается, низкий остаток, что заказать, сколько закупать, "
@@ -115,6 +116,7 @@ ENTRIES = [
       more=("unsold", "m_analytics", "m_warehouse")),
 
     E("unsold", "module",
+      "sotilmagan tovarlar hisoboti, sotilmagan tovarlar, sotilmayotgan tovarlar, отчёт непроданных товаров, непроданные товары, "
       "sotilmagan tovarlar, sotilmayotgan tovar, turib qolgan tovar, omborda turib qolgan tovar, pul qotib qolgan, qotib qolgan pul, sotilmaydigan tovar, "
       "непроданные товары, залежавшийся товар, неликвид, деньги заморожены в товаре, товар лежит на складе, "
       "молҳои нофурӯхта, моли мондагӣ, пул дар мол қатъ шудааст, "
@@ -139,6 +141,7 @@ ENTRIES = [
       more=("min_stock", "p_cashflow", "m_analytics")),
 
     E("landed_cost", "module",
+      "qo'shimcha xarajatni tannarxga, xarajatni tannarxga qo'shish, доп расходы в себестоимость, дополнительные расходы в себестоимость, "
       "haqiqiy tannarx, tannarxga qo'shish, qo'shimcha xarajatlar, yo'l haqi, transport xarajati, bojxona, bojxona xarajati, yuk tushirish, partiya tannarxi, "
       "реальная себестоимость, доставка в себестоимость, таможня, транспортные расходы, накладные расходы на закупку, "
       "арзиши аслии воқеӣ, хароҷоти иловагӣ, гумрук, хароҷоти нақлиёт, "
@@ -241,6 +244,8 @@ ENTRIES = [
       more=("m_pos", "m_finance", "p_cashier")),
 
     E("cashdesks", "module",
+      "smena, smena ochish, smena yopish, smenani yopish, smena ochish va yopish, kassa smenasi, smena hisoboti, do'konda bo'limlar, seksiya, seksiyalar, "
+      "смена, открытие смены, закрытие смены, открытие и закрытие смены, кассовая смена, секции, отделы в магазине, кушодани смена, пӯшидани смена, "
       "nechta kassa, kassalar soni, kassa soni cheklanganmi, qo'shimcha kassa, ikkinchi kassa, bir nechta kassa, savdo zali, seksiya, seksiyalar, "
       "сколько касс, количество касс, ограничение касс, дополнительная касса, несколько касс, секции, торговые залы, "
       "чанд хазина, шумораи хазинаҳо, хазинаи иловагӣ, якчанд хазина, "
@@ -330,6 +335,8 @@ ENTRIES = [
       more=("m_crm", "p_staff", "h_kpi")),
 
     E("multi_entity", "module",
+      "boshqa firmaga tovar o'tkazish, firmalar orasida ko'chirish, firmalararo ko'chirish, tashkilotlararo ko'chirish, boshqa firmamizga, "
+      "перемещение между юрлицами, перемещение между организациями, между нашими юрлицами, интиқол байни ширкатҳо, "
       "bir nechta firma, ikki firma, ikkita firma, bir nechta yuridik shaxs, ko'p yuridik shaxs, mchj va yatt, firmalar orasida, "
       "несколько юрлиц, две фирмы, несколько фирм, между юрлицами, ооо и ип, "
       "якчанд шахси ҳуқуқӣ, ду ширкат, якчанд ширкат, "
@@ -350,6 +357,7 @@ ENTRIES = [
       more=("m_finance", "h_transfer", "p_branches")),
 
     E("audit_log", "module",
+      "kim nima o'zgartirdi, kim nima o'zgartirganini, кто что изменил, видно кто что изменил, кӣ чӣ тағйир дод, "
       "amallar tarixi, kim o'chirdi, chekni kim o'chirdi, chek o'chirildi, kassir chekni o'chira oladimi, kim o'zgartirdi, narxni kim o'zgartirdi, o'chirilgan yozuvlar, "
       "история действий, кто удалил чек, кассир может удалить чек, кто изменил цену, журнал действий, архив удалённых, "
       "таърихи амалҳо, чекро кӣ нест кард, кӣ тағйир дод, "
@@ -423,7 +431,7 @@ ENTRIES = [
       "navbat, navbat to'planadi, kassada navbat, kassa sekin, kassir sekin ishlaydi, tez kassa, xaridorlar kutib qoladi, "
       "очередь, очередь на кассе, касса медленная, быстрая касса, покупатели ждут, "
       "навбат дар хазина, хазина суст, хазинаи зуд, "
-      "queue, long queue at checkout, slow checkout, fast checkout",
+      "queue, long queue at checkout, checkout queue, fast checkout",
       ("Navbat va sekin kassa", "Очереди и медленная касса", "Навбат ва хазинаи суст", "Queues and slow checkout"),
       "<b>Navbat to'planadi, kassa sekin</b>\nMuammo: daftarga yozish sekin, navbat to'planadi, kassir xato qiladi, kechqurun daftar va kassadagi pul to'g'ri kelmaydi.\nBito'da:\n"
       "• Tez kassa: tovar shtrix-kod skaneri, nomi/SKU bo'yicha qidiruv yoki kategoriya tugmalari bilan qo'shiladi, narxni dastur o'zi qo'yadi.\n"

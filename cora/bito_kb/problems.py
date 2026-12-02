@@ -69,6 +69,8 @@ ENTRIES = [
       more=("m_pos", "p_theft", "h_returns")),
 
     E("p_debts", "problem",
+      "qarzdorlarga eslatma, qarz eslatmasi, qarzni eslatish, mijoz qarzi, mijoz balansi va qarzi, напоминание должникам, напоминания должникам, "
+      "напоминание о долге, долг клиента, баланс и долг клиента, ёдраскунӣ ба қарздорон, "
       "nasiya qaytmayapti, qarzdorlar, qarzdorlarim, qarzdorlar ko'paydi, mijozlar qarzi, qarz qaytarmayapti, nasiyani nazorat, nasiya daftarda, qarzni eslatish, qarz hisobi, debitor qarz, "
       "долги клиентов, должники, не возвращают долг, дебиторка, контроль долгов, напомнить о долге, не платят рассрочку, "
       "қарздорон, қарзи муштариён, қарзро барнамегардонанд, назорати қарз, ёдрасонии қарз, қарзи дебитор, "
@@ -149,6 +151,8 @@ ENTRIES = [
       more=("h_transfer", "m_analytics", "price")),
 
     E("p_prices", "problem",
+      "kassir narxni o'zgartirsa, narxni o'zgartirib sotsa, narxni o'zgartirib sotdi, sotuvchi narxni o'zgartiradi, narx og'ishi, minimal narxdan past, "
+      "кассир изменил цену, изменит цену, продают дешевле, отклонение цены, ниже минимальной цены, "
       "sotuvchi narxni o'zgartiradi, narx o'zboshimcha, chegirmalarni nazorat, narxlar chalkash, har xil narx, narx og'ishi, chegirma nazorati, "
       "продавец меняет цену, самовольные скидки, контроль скидок, разные цены, отклонение цены, путаница с ценами, "
       "фурӯшанда нархро иваз мекунад, тахфифи худсарона, назорати тахфиф, нархҳои гуногун, фарқи нарх, "
@@ -346,6 +350,7 @@ ENTRIES = [
       more=("p_branches", "m_warehouse")),
 
     E("h_techmap", "howto",
+      "marshrut varaqasi, marshrut varaqasi bormi, marshrut varaqasi nima, маршрутный лист, маршрутная карта, маршрутный лист в производстве, варақаи масир, "
       "texkarta qanday yaratiladi, texkarta, texnologik xarita, retsept yaratish, marshrut varaqasi, ishlab chiqarish bosqichlari, "
       "как создать техкарту, техкарта, технологическая карта, маршрутная карта, этапы производства, создать рецептуру, "
       "чӣ тавр харитаи техникӣ месозанд, харитаи техникӣ, варақаи масир, марҳилаҳои истеҳсолот, "
@@ -362,6 +367,7 @@ ENTRIES = [
       more=("m_production", "p_raw")),
 
     E("h_cashback", "howto",
+      "keshbek tizimi, keshbek bormi, кэшбэк, кэшбэк для клиентов, кешбэк для клиентов, система кэшбэка, "
       "keshbek qanday sozlanadi, keshbek, bonus tizimi, sodiqlik dasturi, bonus ball, "
       "как настроить кешбэк, кешбэк, бонусная система, программа лояльности, бонусные баллы, "
       "кешбэк чӣ тавр, кешбэк, системаи бонус, барномаи садоқат, "
@@ -410,6 +416,7 @@ ENTRIES = [
       more=("m_crm", "p_leads")),
 
     E("h_returns", "howto",
+      "mijozdan tovar qaytarib olish, mijozdan qaytarish, mijoz qaytardi, возврат от покупателя, возврат от клиента, покупатель вернул, "
       "qaytarish, tovar qaytarish, mijoz tovarni qaytardi, yetkazib beruvchiga qaytarish, qaytarishni qanday qilaman, "
       "возврат товара, возврат, клиент вернул товар, возврат поставщику, как оформить возврат, "
       "баргардонидани мол, баргардонӣ, муштарӣ молро баргардонд, баргардонӣ ба таъминкунанда, "

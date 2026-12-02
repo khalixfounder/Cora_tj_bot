@@ -20,18 +20,18 @@ ENTRIES = [
       "what is the difference, how are you different, what makes you different, compare with others, how is bito different",
       ("Qaysi dastur bilan?", "С какой программой?", "Бо кадом барнома?", "Compared with what?"),
       "🤔 <b>Qaysi dastur bilan solishtiryapsiz?</b>\nHozir nimadan foydalanasiz yoki qaysi dasturni ko'ryapsiz? Nomini yozing — masalan, <b>1C</b>, <b>MoySklad</b>, "
-      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — yoki pastdan tanlang 👇\n"
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Odoo</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — yoki pastdan tanlang 👇\n"
       "✅ Bito'ni Rossiya, MDH va dunyodagi 50 dan ortiq POS, ERP va CRM dasturi bilan aniq solishtirib beraman.",
       "🤔 <b>С какой программой сравниваете?</b>\nЧем пользуетесь сейчас или что рассматриваете? Напишите название — например, <b>1С</b>, <b>МойСклад</b>, "
-      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Битрикс24</b>, <b>SAP</b> — или выберите ниже 👇\n"
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Odoo</b>, <b>Smartup</b>, <b>Битрикс24</b>, <b>SAP</b> — или выберите ниже 👇\n"
       "✅ Точно сравню Bito с более чем 50 POS-, ERP- и CRM-программами России, СНГ и мира.",
       "🤔 <b>Бо кадом барнома муқоиса мекунед?</b>\nҲоло чӣ истифода мебаред ё кадом барномаро дида истодаед? Номашро нависед — масалан, <b>1С</b>, <b>MoySklad</b>, "
-      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — ё аз поён интихоб кунед 👇\n"
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Odoo</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — ё аз поён интихоб кунед 👇\n"
       "✅ Bito-ро бо зиёда аз 50 барномаи POS, ERP ва CRM-и Русия, ИДМ ва ҷаҳон дақиқ муқоиса мекунам.",
       "🤔 <b>Which program are you comparing with?</b>\nWhat do you use now or what are you considering? Type its name — e.g. <b>1C</b>, <b>MoySklad</b>, "
-      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — or pick below 👇\n"
+      "<b>Excel</b>, <b>iiko</b>, <b>Billz</b>, <b>Poster</b>, <b>Odoo</b>, <b>Smartup</b>, <b>Bitrix24</b>, <b>SAP</b> — or pick below 👇\n"
       "✅ I can compare Bito precisely with 50+ POS, ERP and CRM programs from Russia, the CIS and the world.",
-      more=("o_1c", "comp_moysklad", "excel_switch", "comp_iiko", "comp_billz", "comp_poster")),
+      more=("o_1c", "comp_moysklad", "excel_switch", "comp_iiko", "comp_billz", "comp_poster", "comp_odoo")),
 
     E("comp_catalog", "competitor",
       "qaysi dasturlarni bilasan, qaysi dasturlarni bilasiz, dasturlar ro'yxati, raqobatchilar ro'yxati, qaysi raqobatchilarni bilasan, qaysi pos va erplarni bilasan, "

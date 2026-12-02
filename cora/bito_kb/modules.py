@@ -44,6 +44,7 @@ ENTRIES = [
       more=("p_cashier", "installments", "hardware")),
 
     E("m_warehouse", "module",
+      "partiya hisobi, partiyalar, partiya bo'yicha, партионный учёт, партии товара, учёт партий, ҳисоби партия, "
       "ombor, omborxona, ombor moduli, ko'p ombor, qoldiq, zaxira, partiya, tovar hisobi, ombor hisobi, ombor nazorati, "
       "склад, складской учёт, складской модуль, несколько складов, остаток, запас, партия, учёт товара, контроль склада, "
       "анбор, ҳисоби анбор, модули анбор, якчанд анбор, бақия, захира, партия, ҳисоби мол, назорати анбор, "
@@ -76,6 +77,8 @@ ENTRIES = [
       more=("p_suppliers", "h_reconciliation"), src="site"),
 
     E("m_crm", "module",
+      "mijoz kartasi, mijoz kartasida nima bor, mijoz toifalari, mijozlarni toifalarga ajratish, mijoz teglari, mijozlarga teg, mijozlar segmenti, "
+      "карточка клиента, что есть в карточке клиента, категории клиентов, теги клиентов, сегменты клиентов, корти муштарӣ, категорияи муштариён, "
       "crm, mijozlar bazasi, mijozlar, savdo buyurtmalari, voronka, lid, lidlar, vazifalar, teglar, manbalar, savdo moduli, mijoz kategoriyalari, "
       "црм, база клиентов, клиенты, заказы, воронка, лид, лиды, задачи, теги, источники, модуль продаж, категории клиентов, "
       "црм, пойгоҳи муштариён, муштариён, фармоишҳо, воронка, лид, вазифаҳо, тегҳо, манбаъҳо, модули фурӯш, "
@@ -108,6 +111,8 @@ ENTRIES = [
       more=("p_prices", "h_discount", "h_cashback")),
 
     E("m_finance", "module",
+      "foyda va zarar, foyda zarar hisoboti, pul oqimi, pul oqimi hisoboti, cash flow, kassalar bo'yicha kirim chiqim, "
+      "отчёт о прибылях и убытках, прибыли и убытки, движение денежных средств, приход и расход по кассам, фоида ва зарар, гардиши пул, "
       "moliya, moliya moduli, kirim chiqim, kassalar va hisoblar, balans, foyda zarar, p&l, cash flow, pul oqimi, buxgalteriya, moliyaviy hisobot, "
       "финансы, финансовый модуль, приход расход, кассы и счета, баланс, прибыль и убытки, денежный поток, бухгалтерия, финансовая отчётность, "
       "молия, модули молия, воридот ва содирот, хазинаҳо ва ҳисобҳо, баланс, фоида ва зиён, ҷараёни пул, ҳисобдорӣ, ҳисоботи молиявӣ, "
@@ -124,6 +129,8 @@ ENTRIES = [
       more=("p_profit", "multi_currency", "reports"), src="site"),
 
     E("m_production", "module",
+      "ishlab chiqarish rejasi, yillik reja, yarim tayyor mahsulot, yarim fabrikat, ishlab chiqarish bosqichlari, "
+      "план производства, производственный план, полуфабрикат, полуфабрикаты, учёт полуфабрикатов, этапы производства, нақшаи истеҳсолот, "
       "ishlab chiqarish, ishlab chiqarish moduli, sex, texkarta, retsept, marshrut varaqasi, xomashyo, tayyor mahsulot, ishlab chiqarish rejasi, "
       "производство, модуль производства, цех, техкарта, рецептура, маршрутная карта, сырьё, готовая продукция, план производства, "
       "истеҳсолот, модули истеҳсолот, корхона, харитаи техникӣ, рецепт, ашёи хом, маҳсулоти тайёр, нақшаи истеҳсолот, "
@@ -188,6 +195,7 @@ ENTRIES = [
       more=("p_staff", "h_kpi", "p_theft"), src="site"),
 
     E("m_analytics", "module",
+      "top tovarlar, eng ko'p sotilgan, eng ko'p sotiladigan, топ товаров, топ товары, отчёт по топ товарам, самые продаваемые, "
       "tahlil, analitika, dashboard, abc tahlil, xyz tahlil, abc xyz, mijoz sog'lig'i, sotilmagan tovarlar, eng ko'p sotilgan, prognoz, ko'rsatkichlar, "
       "аналитика, дашборд, abc анализ, xyz анализ, abc xyz, здоровье клиента, непроданные товары, самые продаваемые, прогноз, показатели, "
       "таҳлил, аналитика, дашборд, таҳлили abc, саломатии муштарӣ, моли нафурӯхташуда, бештар фурӯхташуда, пешгӯӣ, нишондиҳандаҳо, "
@@ -252,6 +260,8 @@ ENTRIES = [
       more=("m_finance", "fiscal"), src="site"),
 
     E("reports", "module",
+      "xodimlar bo'yicha savdo hisoboti, xodim bo'yicha hisobot, sotuvchilar bo'yicha hisobot, отчёт продаж по сотрудникам, отчёт по сотрудникам, "
+      "отчёт по продавцам, ҳисобот аз рӯи кормандон, "
       "hisobotlar, hisobotlar ro'yxati, qanday hisobotlar bor, savdo hisoboti, hisobot turlari, kunlik hisobot, oylik hisobot, "
       "отчёты, список отчётов, какие отчёты есть, отчёт по продажам, виды отчётов, дневной отчёт, месячный отчёт, "
       "ҳисоботҳо, рӯйхати ҳисоботҳо, кадом ҳисоботҳо ҳаст, ҳисоботи фурӯш, намудҳои ҳисобот, ҳисоботи рӯзона, ҳисоботи моҳона, "
@@ -276,6 +286,7 @@ ENTRIES = [
       more=("m_analytics", "export", "m_finance"), src="site"),
 
     E("installments", "module",
+      "nasiyaga sotish, nasiyaga sotsa, nasiyaga savdo, nasiya savdo, muddatli to'lov, продажа в рассрочку, фурӯш ба насия, "
       "nasiya, bo'lib to'lash, muddatli to'lov, rassrochka, nasiya savdo, nasiya hisobi, kreditga sotish, "
       "рассрочка, в рассрочку, продажа в кредит, учёт рассрочки, платёж по частям, "
       "насия, пардохти қисмӣ, фурӯш бо насия, ҳисоби насия, пардохт ба қисмҳо, "

@@ -80,13 +80,19 @@ def _lcp(a: str, b: str) -> int:
     return i
 
 
-def match(q: str, s: str) -> float:
+_TAILS = ("dan", "ga", "da", "ni", "ning", "dagi", "dek", "niki", "lar", "larda", "lardan", "larga", "larni")
+
+
+def match(q: str, s: str, tails: bool = False) -> float:
     """So'rov so'zi q kalit ildizi s ga qanchalik mos: 1.0 aynan · 0.9 qo'shimchali shakl · 0.8 qisqartirilgan · 0.75 umumiy o'zak
-    (yo'qoladi/yo'qolyapti, складе/складов) · 0.7 imlo xatosi · 0 mos emas."""
+    (yo'qoladi/yo'qolyapti, складе/складов) · 0.7 imlo xatosi · 0 mos emas.
+    tails=True — dastur nomlari: qisqa nomga yopishgan o'zbekcha qo'shimcha ham mos («Odoodan», «SAPda», «iikoga», «1Cni»)."""
     if q == s:
         return 1.0
     lq, ls = len(q), len(s)
     if ls >= 4 and lq > ls and q.startswith(s) and (ls >= 5 or lq - ls <= 4):     # 4 harfli o'zak uzun begona so'zga yopishmasin (plan ≠ planshet)
+        return 0.9
+    if tails and (ls == 3 or (ls == 2 and any(c.isdigit() for c in s))) and q.startswith(s) and q[ls:] in _TAILS:
         return 0.9
     if lq >= 5 and ls > lq and s.startswith(q):
         return 0.8
@@ -118,8 +124,16 @@ _WEAK_RAW = ("nima nimaga nega qanday qanaqa qancha necha qaysi bormi bor mumkin
              "кто время времени ты вы "
              "чӣ чи чанд кадом ҳаст мумкин кор мекунад мекунанд кардан лозим маълумот бораи гуед мувофиқ вақт ту "
              "what how which there have has does can could work works need tell about me please much many use uses who suitable fit time "
-             "об без под так уже две три ду се get if one our out up vs will")                 # qisqa yordamchi so'zlar: "об" ≈ "ob(-havo)" kabi soxta moslik bermasin
-WEAK = {w for w in skeleton(_WEAK_RAW).split()} - STOP
+             "об без под так уже две три ду се get if one our out up vs will "                 # qisqa yordamchi so'zlar: "об" ≈ "ob(-havo)" kabi soxta moslik bermasin
+             "bo'yicha рӯи оид")                                                               # «agentlar bo'yicha hisobot» — mavzu «agent», «bo'yicha» emas
+# Taqqoslash va «ishlatamiz» kabi so'zlar ham mavzuni ajratmaydi: «ERPNextni ishlatamiz» — ERPNext haqida (1C emas),
+# «Zoho'dan nimasi yaxshi?» — Zoho haqida. Dastur nomi hal qiladi, umumiy so'z emas.
+_CMP_RAW = ("farqi farq farqli farqlari farqlanadi nimasi yaxshi yaxshiroq yaxshimi afzalligi afzalliklari ustunligi o'xshaydimi o'xshash "
+            "отличие отличия отличаетесь отличается разница лучше хуже похож похожа фарқ фарқият беҳтар better difference differ compare")
+_USE_RAW = ("ishlataman ishlatamiz ishlatyapman ishlatyapmiz ishlatardik ishlayman ishlaymiz ishlayapmiz foydalanaman foydalanamiz "
+            "foydalanyapmiz yuritaman yuritamiz используем использую используете пользуемся пользуюсь работаем работаю мебарам мебарем")
+CMP = {w for w in skeleton(_CMP_RAW).split()} - STOP
+WEAK = {w for w in skeleton(" ".join((_WEAK_RAW, _CMP_RAW, _USE_RAW))).split()} - STOP
 _BRAND_PREFIX = ("sistem", "tizim", "dastur", "program", "barnom")      # "tizim/система/программа/барнома" = mahsulotning o'zi
 _HOW = {w for w in skeleton("qanday qanaqa как how тавр чигуна").split()}   # "qanday qilinadi?" — yo'riqnoma (howto) so'ralmoqda
 
@@ -369,6 +383,11 @@ COMPARE_IDS = frozenset({"o_1c", "excel_switch", "o_competitor"})      # «compe
 EXACT_ONLY = frozenset({"comp_which"})       # faqat so'rov kalit iboraning AYNAN o'zi bo'lsa (dastur nomi qo'shilgan savolni o'g'irlamasin)
 
 
+def _names_entry(e: Entry) -> bool:
+    """Dastur bilan taqqoslash yozuvi — kalitlari asosan dastur nomlari (1C, Odoo, Tillypad...)."""
+    return e.group == "competitor" or e.id in COMPARE_IDS
+
+
 @dataclass
 class Answer:
     kind: str                                       # "answer" | "clarify" | "none"
@@ -402,6 +421,7 @@ class QA:
         self._faq: List[Entry] = []
         self._ix: List[_Ix] = []
         self._by_id: Dict[str, Entry] = {}
+        self._names: set = set()
         self._dirty = True
 
     # -- indeks --------------------------------------------------------------------------------------
@@ -462,6 +482,9 @@ class QA:
         for ix in ixs:
             for s in ix.stems:
                 ix.stems[s] = 0.4 if _is_brand(s) else 0.35 if s in WEAK else 1.0 + math.log(n / df[s])
+        own = {s for ix in ixs if not _names_entry(ix.entry) for s in ix.stems}
+        self._names = {s for ix in ixs if _names_entry(ix.entry) for s in ix.stems             # faqat dastur yozuvlarida uchraydigan so'zlar:
+                       if s not in own and s not in WEAK and not _is_brand(s)}                 # Tillypad, Clover, QuickBooks...
         self._ix, self._by_id, self._dirty = ixs, {e.id: e for e in entries}, False
 
     def entry(self, entry_id: str) -> Optional[Entry]:
@@ -498,20 +521,30 @@ class QA:
         qtuple = tuple(qt)
         content = [t for t in qt if t not in WEAK and not _is_brand(t)]
         how = any(t in _HOW for t in tokens(text, 30))                  # "как" to'xtash so'zi — shuning uchun to'liq matndan
+        name_q: Dict[str, int] = {}                                      # so'rovdagi dastur nomi → eng uzun mos nom uzunligi
+        for q in content:
+            hit = [len(s) for s in self._names if match(q, s, True) >= 0.9]
+            if hit:
+                name_q[q] = max(hit)
         out: List[Tuple[float, Entry, int]] = []
         for ix in self._ix:
             if ix.entry.id in EXACT_ONLY and qtuple not in ix.keyset:
                 continue                                                 # «farqi nima?» faqat O'ZI so'ralsa; «бо Billz фарқ чист?» — Billz javobi
+            names = _names_entry(ix.entry)                               # dastur nomi: «Odoodan», «SAPda» ham tanilsin
             matched: Dict[str, float] = {}
             n_content = 0
             for q in qt:
                 w = ix.stems.get(q)
                 best, bs = (w, q) if w is not None else (0.0, "")
-                if w is None and q not in WEAK and not _is_brand(q):     # umumiy so'z faqat aynan mos kelsa hisoblanadi
+                if w is None and q not in WEAK and not _is_brand(q) and (names or q not in name_q):
+                    # umumiy so'z faqat aynan mos kelsa hisoblanadi; dastur nomi («Tillypad», «Cloverga») oddiy so'zga
+                    # («tili», «slow») taxminan yopishtirilmaydi
                     for s, ws in ix.stems.items():
                         if s in WEAK or _is_brand(s):
                             continue
-                        m = match(q, s)
+                        m = match(q, s, names)
+                        if m >= 0.9 and len(s) < name_q.get(q, 0):
+                            continue                                     # «QuickBooks» ≠ «Quick Resto»: eng uzun mos nom yutadi
                         if m and m * ws > best:
                             best, bs = m * ws, s
                 if bs and bs not in matched:
@@ -558,7 +591,7 @@ class QA:
             text += "\n\n" + SRC_LINE[lang]
         elif e.src == "press":
             text += "\n\n" + PRESS_LINE[lang]
-        more = tuple((m, self._by_id[m].title.get(lang) or self._by_id[m].title["uz"]) for m in e.more if m in self._by_id)[:6]
+        more = tuple((m, self._by_id[m].title.get(lang) or self._by_id[m].title["uz"]) for m in e.more if m in self._by_id)[:8]
         return Answer("answer", e.id, text, more, score)
 
     def ask(self, text: str, lang: str, min_score: float = 0.0) -> Answer:
@@ -568,7 +601,7 @@ class QA:
         qt = self._qtokens(text)
         brand = any(_is_brand(t) for t in qt)
         if qt and any(_is_product(t) for t in qt) and all(t in WEAK or _is_brand(t) for t in qt) and self.entry("about") \
-                and not self._exact_elsewhere(qt):
+                and not any(t in CMP for t in qt) and not self._exact_elsewhere(qt):     # «Bito farqi nima?» — tanishtiruv emas, taqqoslash
             return self.render("about", lang, ANSWER_MIN)      # "BITO nima?", "расскажите о системе", "what is bito" — umumiy tanishtiruv
         res = self._search(text)
         if not res:

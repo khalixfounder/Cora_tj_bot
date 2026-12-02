@@ -1102,8 +1102,8 @@ class CoraBot:
         if not ans.options:
             return None
         pre = "➕ " if ans.kind == "answer" else ""
-        btns = [InlineKeyboardButton((pre + html.unescape(lbl))[:60], callback_data=f"qa:{lang}:{eid}") for eid, lbl in ans.options[:6]]
-        rows = [btns[i:i + 2] for i in range(0, len(btns), 2)] if len(btns) > 3 else [[b] for b in btns]    # 4–6 tugma («qaysi dastur bilan?») — 2 tadan
+        btns = [InlineKeyboardButton((pre + html.unescape(lbl))[:60], callback_data=f"qa:{lang}:{eid}") for eid, lbl in ans.options[:8]]
+        rows = [btns[i:i + 2] for i in range(0, len(btns), 2)] if len(btns) > 3 else [[b] for b in btns]    # 4–8 tugma («qaysi dastur bilan?») — 2 tadan
         return InlineKeyboardMarkup(rows)
 
     def _log_gap(self, text: str, lang: str, src: str) -> None:
