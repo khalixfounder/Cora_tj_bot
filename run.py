@@ -24,6 +24,7 @@ def main() -> None:
     from cora.profile import setup_bot_profile, setup_manager_menu, setup_support_menu
     from cora.server import WebServer
     from cora.store import Store
+    from telegram.error import TelegramError
 
     try:
         store = Store(s.db_path, s.enc_key)
@@ -55,12 +56,15 @@ def main() -> None:
             await server.start()
         except OSError as e:     # port band bo'lsa ham bot ishlayveradi (faqat admin panel/Meta webhook o'chadi)
             logging.error("Veb-server ishga tushmadi (%s) — Telegram boti ishlashda davom etadi", e.strerror or type(e).__name__)
-        n = await setup_bot_profile(app.bot)
-        logging.info("Bot profili yangilandi (%d chaqiruv)", n)
-        if cora.s.manager_chat_id:        # menejer chatida /analytics /pending /settings menyusi
-            await setup_manager_menu(app.bot, cora.s.manager_chat_id)
-        if cora.s.support_chat_id:        # Support guruhida ham buyruqlar menyusi
-            await setup_support_menu(app.bot, cora.s.support_chat_id)
+        try:                              # profil/menyu — bezak: internet uzilsa bot shu sababli O'CHMASIN (keyingi ishga tushishda yangilanadi)
+            n = await setup_bot_profile(app.bot)
+            logging.info("Bot profili yangilandi (%d chaqiruv)", n)
+            if cora.s.manager_chat_id:        # menejer chatida /analytics /pending /settings menyusi
+                await setup_manager_menu(app.bot, cora.s.manager_chat_id)
+            if cora.s.support_chat_id:        # Support guruhida ham buyruqlar menyusi
+                await setup_support_menu(app.bot, cora.s.support_chat_id)
+        except TelegramError as e:
+            logging.warning("Bot profili/menyusi o'rnatilmadi (%s) — bot ishlashda davom etadi", type(e).__name__)
 
     async def post_shutdown(app):
         await server.stop()
@@ -72,8 +76,10 @@ def main() -> None:
     logging.info("CORA AI ishga tushdi: rejim=%s, model=%s, menejer=%s, bito=%s%s, meta=%s, stt=%s, webhook=%s, admin=%s",
                  "JARVIS (Claude)" if brain.mode == "llm" else "SHABLON (kalit yo'q)", s.model, mgr, crm.bito_enabled,
                  "/dry-run" if s.bito_dry_run else "", bool(cora.meta), cora.stt.enabled, bool(s.crm_webhook_url), bool(s.admin_token))
-    # faqat kerakli yangilanish turlari — hujum yuzasi kichik
-    app.run_polling(drop_pending_updates=True, allowed_updates=["message", "callback_query", "my_chat_member"])
+    # faqat kerakli yangilanish turlari — hujum yuzasi kichik.
+    # bootstrap_retries=-1: ishga tushishda internet/Telegram yo'q bo'lsa (Mac uyg'ongan zahoti, DNS xatosi) bot O'CHMAYDI — tarmoq qaytguncha kutadi
+    # (PTB 22 da sukut 0 — bitta TimedOut butun botni o'chirib qo'yardi; noto'g'ri token kabi tarmoqdan boshqa xatoda baribir darhol to'xtaydi)
+    app.run_polling(drop_pending_updates=True, allowed_updates=["message", "callback_query", "my_chat_member"], bootstrap_retries=-1)
 
 
 if __name__ == "__main__":
