@@ -28,7 +28,7 @@ def nothing_reached_staff(cora, st):
     """Menejerga/guruhga karta ham, CRM navbati ham, inson rejimi ham yo'q."""
     cv = st.get_or_create("telegram", "5")["conv"]
     assert cv["human_mode"] == 0 and cv["status"] != "handed_off" and cv["reported_ts"] is None
-    assert not [x for x in cora.bot.sent if x[0] in (-100, GRP)] and st._q("SELECT count(*) c FROM outbox")[0]["c"] == 0
+    assert not [x for x in cora.bot.sent if x[0] in (-100, GRP)] and st._q("SELECT count(*) c FROM outbox WHERE event NOT IN ('bot.notice','lead.message')")[0]["c"] == 0
 
 
 # ======================================================================= operator so'rovi
@@ -84,7 +84,7 @@ def test_the_number_completes_the_pending_operator_request(tmp_path, how):
     assert any(isinstance(kw.get("reply_markup"), ReplyKeyboardRemove) or t == "✅" for c, t, kw in cora.bot.sent if c == 5)     # kontakt tugmasi olib tashlandi
     mgr, grp = cards(cora, -100), cards(cora, GRP)
     assert len(mgr) == 1 and len(grp) == 1 and "+992901234567" in mgr[0][1] and "OPERATORGA" in grp[0][1]     # karta RAQAM bilan, ikkala joyga
-    assert st._q("SELECT event FROM outbox")[0]["event"] == "lead.handoff"
+    assert st._q("SELECT event FROM outbox WHERE event NOT IN ('bot.notice','lead.message')")[0]["event"] == "lead.handoff"
     n = len(cora.bot.sent)
     say(cora, ctx, "Hoy, bormisizlar?")                                            # endi inson rejimi: xabar guruhga ketadi
     assert any(c == GRP and t.startswith("💬") for c, t, _ in cora.bot.sent[n:])
@@ -132,7 +132,7 @@ def test_report_without_a_phone_is_blocked_everywhere(tmp_path):
     st.update_conv(cid, tier="A", score=90, status="ready")
     run(cora.do_report(cid, final=True))
     run(cora.do_report(cid, handoff_reason="client_requested_operator"))
-    assert not cora.bot.sent and st._q("SELECT count(*) c FROM outbox")[0]["c"] == 0 and st.conv(cid)["reported_ts"] is None
+    assert not cora.bot.sent and st._q("SELECT count(*) c FROM outbox WHERE event NOT IN ('bot.notice','lead.message')")[0]["c"] == 0 and st.conv(cid)["reported_ts"] is None
     assert st.db.execute("SELECT count(*) c FROM audit_log WHERE action='report_blocked_no_phone'").fetchone()["c"] == 2
     st.update_contact(d["contact"]["id"], phone="+992900000321")                                                  # raqam keldi → endi hisobot ketadi
     run(cora.do_report(cid, final=True))

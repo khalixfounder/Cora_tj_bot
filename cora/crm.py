@@ -11,6 +11,9 @@ import hashlib
 import hmac
 import json
 import logging
+import re
+import time
+import uuid
 from typing import Any, Dict, List, Optional
 
 import httpx
@@ -31,7 +34,12 @@ def _url(s: Any) -> Optional[str]:
     return s if s.startswith(("https://", "http://")) else None
 
 
-def build_payload(event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: str = "") -> Dict[str, Any]:
+def _message(m: Dict[str, Any]) -> Dict[str, Any]:
+    return {"role": m.get("role"), "text": clean_text(m.get("text"), 2000), "ts": m.get("ts")}
+
+
+def build_payload(event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: str = "",
+                  transcript: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     s = cv["slots"]
     tier = cv.get("tier") or "?"
     mods = recommend_modules(s)
@@ -39,8 +47,13 @@ def build_payload(event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: 
     calc = s.get("calc") or {}
     city, sector = clean_field(s.get("city"), 80), clean_field(s.get("sector"), 40)
     phone = normalize_phone(ct.get("phone"))
+    problem = clean_text(s.get("problem"), 1000) or None
     return {
         "event": event,
+        "kind": "support" if problem else "lead",
+        "problem": {"text": problem, "ts": s.get("ticket_ts")} if problem else None,
+        "lead_status": cv.get("lead_status"),
+        "transcript": [_message(m) for m in (transcript or [])],
         "conversation_id": cv["id"],
         "idempotency_key": f"cora-conv-{cv['id']}-{event}",
         "customer": {
@@ -48,7 +61,7 @@ def build_payload(event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: 
             "phone": f"+{phone}" if phone else None, "language": ct.get("lang"),
             "channel": ct.get("channel"), "external_id": ct.get("ext_id"),
             "business_name": clean_field(s.get("business_name"), 100) or None,
-            "instagram_url": _url(s.get("instagram_url")), "city": city or None,
+            "instagram_url": _url(s.get("instagram_url")), "city": city or None, "sector": sector or None,
         },
         "order": {
             "status": "new_lead", "title": f"CORA lead #{cv['id']} — {sector or '?'}, {city or '?'}", "source": ct.get("channel"),
@@ -97,7 +110,8 @@ class Crm:
     def emit(self, event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: str = "") -> Optional[int]:
         if not self.enabled:
             return None
-        payload = build_payload(event, cv, ct, base_url)
+        transcript = self.store.transcript(cv["id"]) if self.url else None
+        payload = build_payload(event, cv, ct, base_url, transcript)
         first: Optional[int] = None
         if self.url:
             first = self.store.enqueue(event, payload, "webhook", cv["id"])
@@ -105,6 +119,32 @@ class Crm:
             i = self.store.enqueue(event, payload, "bito", cv["id"])
             first = first if first is not None else i
         return first
+
+    def message(self, conv_id: int, role: str, text: str, ts: float) -> None:
+        """Lid allaqachon yuborilgan suhbatdagi har yangi xabar — Cora Hub'da suhbat jonli ko'rinadi."""
+        if not self.url:
+            return
+        self.store.enqueue("lead.message", {
+            "event": "lead.message", "conversation_id": conv_id,
+            "idempotency_key": f"cora-msg-{conv_id}-{role}-{int(ts * 1000)}",
+            "message": _message({"role": role, "text": text, "ts": ts}),
+        }, "webhook", conv_id)
+
+    def notice(self, text: str, conv_id: Optional[int] = None) -> None:
+        """Menejer/Support guruhiga ketgan ogohlantirish — Cora Hub bildirishnomalariga ham."""
+        if not self.url:
+            return
+        plain = clean_text(re.sub(r"<[^>]+>", "", text or ""), 1500)
+        if not plain:
+            return
+        if conv_id is None:
+            m = re.search(r"conv#(\d+)", plain)
+            conv_id = int(m.group(1)) if m else None
+        self.store.enqueue("bot.notice", {
+            "event": "bot.notice", "conversation_id": conv_id,
+            "idempotency_key": f"cora-notice-{uuid.uuid4().hex}",
+            "notice": {"text": plain, "ts": time.time()},
+        }, "webhook", conv_id)
 
     async def flush(self) -> int:
         """Navbatdagi yuborilmaganlarni jo'natadi. Qaytadi: muvaffaqiyatli soni (tafsilot: self.last_results)."""

@@ -63,7 +63,7 @@ def test_operator_without_manager_never_freezes_the_client(tmp_path):
     say(cora, ctx, "salom")
     ask = say(cora, ctx, "Operator")
     assert "telefon raqamingiz kerak" in ask                              # TELEFONSIZ operator ulanmaydi: avval raqam so'raladi
-    assert st._q("SELECT count(*) c FROM outbox")[0]["c"] == 0           # raqamsiz hech narsa CRM'ga ketmaydi
+    assert st._q("SELECT count(*) c FROM outbox WHERE event NOT IN ('bot.notice','lead.message')")[0]["c"] == 0           # raqamsiz hech narsa CRM'ga ketmaydi
     reply = say(cora, ctx, "+992 90 123 45 67")                          # raqam yozildi → kutib turgan so'rov ENDI bajariladi
     cv = st.get_or_create("telegram", "5")["conv"]
     assert cv["human_mode"] == 0 and cv["status"] == "active" and cv["slots"]["_asked_operator"] is True
@@ -71,7 +71,7 @@ def test_operator_without_manager_never_freezes_the_client(tmp_path):
     assert "ulanadi" not in reply and "Darhol" not in reply              # yolg'on va'da YO'Q
     assert say(cora, ctx, "Rustam").count("Qaysi sohada") == 1           # ism ENDI qabul qilinadi (avval jimgina "uzatilardi")
     assert st.conv(cv["id"])["slots"]["name"] == "Rustam"
-    assert st.db.execute("SELECT event FROM outbox").fetchone()["event"] == "lead.handoff"      # CRM/BITO'ga baribir yoziladi
+    assert st.db.execute("SELECT event FROM outbox WHERE event NOT IN ('bot.notice','lead.message')").fetchone()["event"] == "lead.handoff"      # CRM/BITO'ga baribir yoziladi
 
 
 def test_operator_command_and_button_without_manager_also_continue(tmp_path):

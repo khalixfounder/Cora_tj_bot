@@ -110,6 +110,7 @@ class Store:
         self.db.row_factory = sqlite3.Row
         self.lock = threading.RLock()
         self.crypto = Crypto(enc_key)
+        self.on_message = None          # Cora Hub: har yangi xabar haqida xabar beriladi (bot.py o'rnatadi)
         self._audit_key = hashlib.sha256(b"cora-audit-v1" + (self.crypto.primary or b"")).digest()
         with self.lock:
             self.db.execute("PRAGMA secure_delete=ON")
@@ -306,8 +307,19 @@ class Store:
 
     # -- messages -----------------------------------------------------------
     def add_message(self, conv_id: int, role: str, text: str) -> None:
+        ts = time.time()
         self._q("INSERT INTO messages(conv_id,role,text,ts) VALUES(?,?,?,?)",
-                (conv_id, role, self.crypto.enc((text or "")[:MAX_MSG]) or "", time.time()))
+                (conv_id, role, self.crypto.enc((text or "")[:MAX_MSG]) or "", ts))
+        if self.on_message:
+            try:
+                self.on_message(conv_id, role, (text or "")[:MAX_MSG], ts)
+            except Exception:  # noqa: BLE001 — tashqi tizim xatosi suhbatni buzmasin
+                pass
+
+    def transcript(self, conv_id: int, limit: int = 80) -> List[Dict[str, Any]]:
+        """Suhbat matni vaqti bilan (Cora Hub uchun)."""
+        rows = self._q("SELECT role,text,ts FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT ?", (conv_id, limit))
+        return [{"role": r["role"], "text": self._dec(r["text"]), "ts": r["ts"]} for r in reversed(rows)]
 
     def history(self, conv_id: int, limit: int = 30) -> List[Dict[str, str]]:
         rows = self._q("SELECT role,text FROM messages WHERE conv_id=? ORDER BY id DESC LIMIT ?", (conv_id, limit))

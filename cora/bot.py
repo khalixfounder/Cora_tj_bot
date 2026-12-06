@@ -154,6 +154,7 @@ class CoraBot:
                  crm: Optional[Crm] = None, stt: Optional[Stt] = None):
         self.s, self.store, self.kb, self.brain = settings, store, kb, brain
         self.crm = crm or Crm(store, settings.crm_webhook_url, settings.crm_webhook_secret, bito=BitoSink(settings, store))
+        store.on_message = self._hub_message
         self.stt = stt or Stt(settings.openai_key)
         self.limiter = filters.RateLimiter()
         self.locks: Dict[Any, asyncio.Lock] = defaultdict(asyncio.Lock)
@@ -327,9 +328,24 @@ class CoraBot:
         self.store.kv_set(k, str(n + 1))
         return True
 
+    def _hub_message(self, conv_id: int, role: str, text: str, ts: float) -> None:
+        """Cora Hub: telefoni bor (ya'ni lidi yuborilgan) suhbatdagi har yangi xabar."""
+        if not self.crm.url:
+            return
+        ct = self.store.contact_by_conv(conv_id)
+        if not ct or not ct.get("phone") or (self.store.conv(conv_id) or {}).get("route") == "other":
+            return
+        self.crm.message(conv_id, role, text, ts)
+
     async def _send(self, bot, chat_id: int, text: str, safe_html: bool = False, plain: bool = False, **kw):
         """Odatda model matni (to_telegram_html bilan tozalanadi). safe_html=True: allaqachon xavfsiz HTML (hisobot).
         plain=True: formatsiz (menejer/mijozning erkin matni)."""
+        hub = kw.pop("_hub", True)
+        if hub and chat_id and chat_id in (self.s.manager_chat_id, self.s.support_chat_id):
+            try:
+                self.crm.notice(text)                   # Cora Hub bildirishnomasi (lid kartasi va mijoz xabarlari bundan mustasno)
+            except Exception:  # noqa: BLE001
+                log.warning("Cora Hub'ga ogohlantirish navbatga qo'yilmadi")
         for attempt in range(3):                       # internet uzilsa (TimedOut, ReadError) — 2 marta qayta urinadi, xabar yo'qolmasin
             try:
                 if plain:
@@ -400,7 +416,7 @@ class CoraBot:
             try:
                 return await self._send(self.bot, chat_id, text, safe_html=True, reply_to_message_id=reply_to, **kw)
             except BadRequest:
-                pass
+                kw["_hub"] = False                      # birinchi urinishda Cora Hub'ga allaqachon yuborilgan
         return await self._send(self.bot, chat_id, text, safe_html=True, **kw)
 
     def _touch_staff(self, conv_id: int) -> None:
@@ -730,13 +746,13 @@ class CoraBot:
         if self.s.support_chat_id:                                   # Support guruhi ulangan: mijoz xabarlari shu yerga (kartaga reply qilib)
             try:
                 chat = self.s.support_chat_id
-                m = await self._support_send(text, kind="operator", reply_to=self.store.support_card(conv_id, chat))
+                m = await self._support_send(text, kind="operator", reply_to=self.store.support_card(conv_id, chat), _hub=False)
                 self.fwd_support[(chat, m.message_id)] = conv_id
                 return
             except TelegramError as e:                               # guruh ishlamasa — menejer chatiga (xabar yo'qolmasin)
                 log.warning("support guruhiga relay yuborilmadi: %s", type(e).__name__)
         if self.s.manager_chat_id:
-            m = await self._send_threaded(self.s.manager_chat_id, text, cv.get("report_msg_id"))
+            m = await self._send_threaded(self.s.manager_chat_id, text, cv.get("report_msg_id"), _hub=False)
             self.fwd_map[m.message_id] = conv_id
 
     async def _relay_ack(self, ct: Dict[str, Any], cv: Dict[str, Any]) -> None:
@@ -869,7 +885,7 @@ class CoraBot:
                 lb = report.L.get(self.s.report_lang, report.L["uz"])
                 await self._send_threaded(chat, f"{lb['alert_op']} · conv#{conv_id}", mid)
         else:
-            m = await self._send(self.bot, chat, text, safe_html=True, reply_markup=markup,
+            m = await self._send(self.bot, chat, text, safe_html=True, reply_markup=markup, _hub=False,
                                  disable_notification=not self._ping(cv, urgent=bool(handoff_reason)))
             mid = m.message_id
             self.store.update_conv(conv_id, report_msg_id=mid)
@@ -914,7 +930,7 @@ class CoraBot:
                 await self._support_send(f"{lb['alert_op']} · conv#{conv_id}", kind="operator", reply_to=mid)
             return
         op = self._has_operator_request(cv)
-        m = await self._support_send(text, kind="operator" if op else "leads", reply_markup=markup, silent=not self._ping(cv, urgent=op))
+        m = await self._support_send(text, kind="operator" if op else "leads", reply_markup=markup, silent=not self._ping(cv, urgent=op), _hub=False)
         self.store.set_support_card(conv_id, chat, m.message_id)
         self.fwd_support[(chat, m.message_id)] = conv_id
 
@@ -1391,7 +1407,7 @@ class CoraBot:
         sup_here = bool(self.s.support_chat_id) and chat_id == self.s.support_chat_id
         here = self.store.support_card(conv_id, chat_id) if sup_here else (self.store.conv(conv_id) or {}).get("report_msg_id")
         if here:
-            await self._send_threaded(chat_id, f"👆 conv#{conv_id}", here)
+            await self._send_threaded(chat_id, f"👆 conv#{conv_id}", here, _hub=False)
         elif sup_here:
             await self._mirror_to_support(conv_id)               # guruhda hali kartasi yo'q — yaratamiz
         else:
@@ -2553,7 +2569,7 @@ class CoraBot:
             sup_here = bool(self.s.support_chat_id) and mchat == self.s.support_chat_id
             here = self.store.support_card(conv_id, mchat) if sup_here else cv.get("report_msg_id")
             if here:
-                await self._send_threaded(mchat, f"👆 conv#{conv_id}", here)
+                await self._send_threaded(mchat, f"👆 conv#{conv_id}", here, _hub=False)
             elif sup_here:
                 await self._mirror_to_support(conv_id)               # guruhda hali kartasi yo'q — yaratamiz
             else:

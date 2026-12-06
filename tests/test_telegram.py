@@ -122,7 +122,7 @@ def test_operator_word_hands_off_and_reports(tmp_path):
     texts = [t for _, t, _ in cora.bot.sent]
     assert any("специалист" in t.lower() for t in texts) or any("mutaxassis" in t.lower() for t in texts)
     assert any(chat == -100 for chat, _, _ in cora.bot.sent)                 # menejer guruhiga hisobot
-    assert st.db.execute("SELECT event FROM outbox").fetchone()["event"] == "lead.handoff"   # boshqa dasturga ham
+    assert st.db.execute("SELECT event FROM outbox WHERE event NOT IN ('bot.notice','lead.message')").fetchone()["event"] == "lead.handoff"   # boshqa dasturga ham
 
 
 def test_flood_limit_and_spam_silence(tmp_path):
