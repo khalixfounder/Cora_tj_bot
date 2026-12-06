@@ -185,14 +185,16 @@ class Crm:
         if self.hub_base and results:
             await self._hub_post("/commands/ack", {"results": results})
 
-    def message(self, conv_id: int, role: str, text: str, ts: float, file: Optional[str] = None) -> None:
+    def message(self, conv_id: int, role: str, text: str, ts: float, file: Optional[str] = None,
+                author: Optional[str] = None) -> None:
         """Lid allaqachon yuborilgan suhbatdagi har yangi xabar — Cora Hub'da suhbat jonli ko'rinadi."""
         if not self.url:
             return
         self.store.enqueue("lead.message", {
             "event": "lead.message", "conversation_id": conv_id,
             "idempotency_key": f"cora-msg-{conv_id}-{role}-{int(ts * 1000)}",
-            "message": {**_message({"role": role, "text": text, "ts": ts}), **({"file": file} if file else {})},
+            "message": {**_message({"role": role, "text": text, "ts": ts}), **({"file": file} if file else {}),
+                        **({"author": clean_field(author, 120)} if author else {})},
         }, "webhook", conv_id)
 
     def notice(self, text: str, conv_id: Optional[int] = None) -> None:

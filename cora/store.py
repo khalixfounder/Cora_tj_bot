@@ -306,14 +306,14 @@ class Store:
         return slots
 
     # -- messages -----------------------------------------------------------
-    def add_message(self, conv_id: int, role: str, text: str, file: Optional[str] = None) -> None:
-        """file: Cora Hub'dagi rasm/ovoz/fayl kaliti (Hub suhbatda shu xabar bilan ko'rsatadi)."""
+    def add_message(self, conv_id: int, role: str, text: str, file: Optional[str] = None, author: Optional[str] = None) -> None:
+        """file: Cora Hub'dagi rasm/ovoz/fayl kaliti (Hub suhbatda shu xabar bilan ko'rsatadi); author: xodim xabarini kim yozgani."""
         ts = time.time()
         self._q("INSERT INTO messages(conv_id,role,text,ts) VALUES(?,?,?,?)",
                 (conv_id, role, self.crypto.enc((text or "")[:MAX_MSG]) or "", ts))
         if self.on_message:
             try:
-                self.on_message(conv_id, role, (text or "")[:MAX_MSG], ts, file)
+                self.on_message(conv_id, role, (text or "")[:MAX_MSG], ts, file, author)
             except Exception:  # noqa: BLE001 — tashqi tizim xatosi suhbatni buzmasin
                 pass
 

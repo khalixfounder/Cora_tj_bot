@@ -332,14 +332,15 @@ class CoraBot:
         self.store.kv_set(k, str(n + 1))
         return True
 
-    def _hub_message(self, conv_id: int, role: str, text: str, ts: float, file: Optional[str] = None) -> None:
+    def _hub_message(self, conv_id: int, role: str, text: str, ts: float, file: Optional[str] = None,
+                     author: Optional[str] = None) -> None:
         """Cora Hub: telefoni bor (ya'ni lidi yuborilgan) suhbatdagi har yangi xabar."""
         if not self.crm.url:
             return
         ct = self.store.contact_by_conv(conv_id)
         if not ct or not ct.get("phone") or (self.store.conv(conv_id) or {}).get("route") == "other":
             return
-        self.crm.message(conv_id, role, text, ts, file)
+        self.crm.message(conv_id, role, text, ts, file, author)
 
     async def _send(self, bot, chat_id: int, text: str, safe_html: bool = False, plain: bool = False, **kw):
         """Odatda model matni (to_telegram_html bilan tozalanadi). safe_html=True: allaqachon xavfsiz HTML (hisobot).
@@ -2711,7 +2712,8 @@ class CoraBot:
             await self._reply_here(update, context, "⚠️ Yetkazilmadi: " + ("Meta 24 soatlik oynasi yopilgan yoki xatolik." if m.text else
                                                                            "bu mijozga faqat matn yuboriladi yoki fayl o'tmadi."), plain=True, safe_html=False)
             return True
-        self.store.add_message(cv["id"], "assistant", f"[manager] {text}" if m.text else f"[manager] [{kind}] {text}".rstrip())
+        self.store.add_message(cv["id"], "assistant", f"[manager] {text}" if m.text else f"[manager] [{kind}] {text}".rstrip(),
+                               author=clean_field(getattr(m.from_user, "full_name", "") or "", 120) or None)
         self.store.update_conv(cv["id"], last_bot_ts=time.time())
         self._touch_staff(cv["id"])
         self.store.log(f"manager:{m.from_user.id}", "manager_reply" if m.text else "manager_media", str(cv["id"]), kind or None)
@@ -2810,7 +2812,7 @@ class CoraBot:
                 line, key = f"[manager] [location] {float(loc['lat']):.6f},{float(loc['lng']):.6f}" + (f"\n{text}" if text else ""), None
             else:
                 line, key = f"[manager] {text}", None
-            self.store.add_message(cid, "assistant", line, file=key)
+            self.store.add_message(cid, "assistant", line, file=key, author=who if mg.get("name") else None)
             await self._hub_refresh(cid)
             return True, None
 
@@ -2849,7 +2851,7 @@ class CoraBot:
             self.crm.emit("lead.rejected", self.store.conv(cid), ct, base)
         text = clean_text(p.get("text") or "", 3000)
         if text and await self.send_to_client(ct, text, plain=True):
-            self.store.add_message(cid, "assistant", f"[manager] {text}")
+            self.store.add_message(cid, "assistant", f"[manager] {text}", author=who if mg.get("name") else None)
         await self._hub_refresh(cid)
         return True, None
 

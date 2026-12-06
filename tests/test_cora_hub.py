@@ -96,6 +96,7 @@ def test_message_from_the_hub_reaches_the_customer_and_the_history(tmp_path):
     assert hub(cora, cid, action="send", text="Ertaga 10:00 da kelamiz", manager={"name": "Vali"}) == (True, None)
     assert to_client(cora)[-1][0] == "Ertaga 10:00 da kelamiz"
     assert st.history(cid)[-1]["text"] == "[manager] Ertaga 10:00 da kelamiz"
+    assert outbox(st, "lead.message")[-1]["message"]["author"] == "Vali"     # the Hub shows who wrote it
     assert st.conv(cid)["human_mode"] == 1
     assert hub(cora, 99999, action="send", text="x") == (False, "conversation_not_found")
 
