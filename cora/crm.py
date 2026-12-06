@@ -107,11 +107,17 @@ class Crm:
     def enabled(self) -> bool:
         return bool(self.url) or self.bito_enabled
 
-    def emit(self, event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: str = "") -> Optional[int]:
+    def emit(self, event: str, cv: Dict[str, Any], ct: Dict[str, Any], base_url: str = "", key: str = "") -> Optional[int]:
         if not self.enabled:
             return None
         transcript = self.store.transcript(cv["id"]) if self.url else None
         payload = build_payload(event, cv, ct, base_url, transcript)
+        svc = self.store.last_service(cv["id"]) if self.url else None
+        if svc:
+            payload["service"] = {"rating": svc.get("rating"), "reason": clean_text(svc.get("reason"), 500) or None,
+                                  "staff_name": clean_field(svc.get("staff_name"), 80) or None}
+        if key:
+            payload["idempotency_key"] = f"cora-conv-{cv['id']}-{event}-{key}"
         first: Optional[int] = None
         if self.url:
             first = self.store.enqueue(event, payload, "webhook", cv["id"])
@@ -119,6 +125,35 @@ class Crm:
             i = self.store.enqueue(event, payload, "bito", cv["id"])
             first = first if first is not None else i
         return first
+
+    @property
+    def hub_base(self) -> str:
+        """Cora Hub ishlarni shu yerdan oladi (faqat CRM_WEBHOOK_URL Cora Hub'niki bo'lsa)."""
+        suffix = "/integrations/bot/webhook"
+        return self.url[: -len("/webhook")] if self.url.endswith(suffix) and self.secret else ""
+
+    async def _hub_post(self, path: str, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        body = json.dumps({**data, "ts": time.time()}, ensure_ascii=False).encode()
+        try:
+            r = await self.client.post(self.hub_base + path, content=body, headers={
+                "Content-Type": "application/json", "X-Cora-Signature": sign(self.secret, body)})
+        except httpx.HTTPError as e:
+            log.info("Cora Hub'ga ulanib bo'lmadi: %s", type(e).__name__)
+            return None
+        if r.status_code != 200:
+            log.warning("Cora Hub %s: HTTP %s", path, r.status_code)
+            return None
+        return r.json()
+
+    async def pull_commands(self) -> List[Dict[str, Any]]:
+        if not self.hub_base:
+            return []
+        res = await self._hub_post("/commands/pull", {})
+        return list((res or {}).get("commands") or [])
+
+    async def ack_commands(self, results: List[Dict[str, Any]]) -> None:
+        if self.hub_base and results:
+            await self._hub_post("/commands/ack", {"results": results})
 
     def message(self, conv_id: int, role: str, text: str, ts: float) -> None:
         """Lid allaqachon yuborilgan suhbatdagi har yangi xabar — Cora Hub'da suhbat jonli ko'rinadi."""

@@ -46,3 +46,59 @@ def test_nothing_is_queued_without_a_hub_url(tmp_path):
     st.add_message(cid, "user", "salom")
     run(cora._send_threaded(-100, "⚠️ alert"))
     assert st._q("SELECT count(*) c FROM outbox")[0]["c"] == 0
+
+
+# ------------------------------------------------------------------ Hub -> bot -> customer
+def hub(cora, conv, action="status", **payload):
+    return run(cora.hub_command({"id": 1, "conversation_id": conv, "action": action, "payload": payload}))
+
+
+def to_client(cora, uid=5):
+    return [(t, kw) for c, t, kw in cora.bot.sent if c == uid]
+
+
+def test_take_it_in_the_hub_tells_the_customer_in_their_language(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    cid = give_phone(st, lang="ru")["conv"]["id"]
+    cora.bot.sent.clear()
+    assert hub(cora, cid, status="claim", notify=True, manager={"id": 0, "name": "Abdurahmon Xalilov"}) == (True, None)
+    texts = [t for t, _ in to_client(cora)]
+    assert any("С вами связывается наш сотрудник" in t and "Abdurahmon" in t for t in texts)
+    assert st.conv(cid)["manager_name"] == "Abdurahmon Xalilov"
+    assert outbox(st, "lead.claimed")
+
+
+def test_resolved_in_the_hub_asks_for_a_five_star_rating(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    cid = give_phone(st, lang="uz")["conv"]["id"]
+    st.merge_slots(cid, {"problem": "Printer"})
+    cora.bot.sent.clear()
+    assert hub(cora, cid, status="cont", manager={"name": "Ali"}) == (True, None)
+    text, kw = to_client(cora)[-1]
+    assert "hal qilindi" in text and "Ali" in text
+    buttons = kw["reply_markup"].inline_keyboard[0]
+    assert [b.text for b in buttons] == ["1⭐", "2⭐", "3⭐", "4⭐", "5⭐"]
+    assert st.conv(cid)["lead_status"] == "done"
+    # reopened, resolved again -> a new rating request
+    hub(cora, cid, status="pend")
+    cora.bot.sent.clear()
+    hub(cora, cid, status="cont", manager={"name": "Ali"})
+    assert any(b.text == "5⭐" for b in to_client(cora)[-1][1]["reply_markup"].inline_keyboard[0])
+
+
+def test_message_from_the_hub_reaches_the_customer_and_the_history(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    cid = give_phone(st)["conv"]["id"]
+    cora.bot.sent.clear()
+    assert hub(cora, cid, action="send", text="Ertaga 10:00 da kelamiz", manager={"name": "Vali"}) == (True, None)
+    assert to_client(cora)[-1][0] == "Ertaga 10:00 da kelamiz"
+    assert st.history(cid)[-1]["text"] == "[manager] Ertaga 10:00 da kelamiz"
+    assert st.conv(cid)["human_mode"] == 1
+    assert hub(cora, 99999, action="send", text="x") == (False, "conversation_not_found")
+
+
+def test_hub_base_only_for_a_cora_hub_url(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    assert cora.crm.hub_base == ""
+    cora.crm.url, cora.crm.secret = "http://127.0.0.1:8000/api/v1/integrations/bot/webhook", "s"
+    assert cora.crm.hub_base == "http://127.0.0.1:8000/api/v1/integrations/bot"

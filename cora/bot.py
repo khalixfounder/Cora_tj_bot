@@ -233,6 +233,7 @@ class CoraBot:
             jq.run_repeating(self.job_silence, interval=300, first=60)
             jq.run_repeating(self.job_reminders, interval=600, first=120)
             jq.run_repeating(self.job_crm, interval=60, first=20)
+            jq.run_repeating(self.job_hub, interval=10, first=15)          # Cora Hub'dagi ishlar (mijozga xabar, holat)
             jq.run_repeating(self.job_handoff_timeout, interval=120, first=90)
             jq.run_repeating(self.job_ticket_followup, interval=300, first=150)
             jq.run_daily(self.job_digest, time=dt.time(19, 0, tzinfo=self.tz))
@@ -2377,6 +2378,7 @@ class CoraBot:
         except BadRequest:
             pass
         self.store.log("client", "service_rated", str(conv_id), {"rating": n})
+        self.crm.emit("lead.rated", self.store.conv(conv_id), ct, self.s.public_base_url, key=f"{svc['id']}")
         await self._report_service(svc["id"])
         await self.refresh_card(conv_id)                               # kartada ⭐ baho ko'rinadi
 
@@ -2435,6 +2437,7 @@ class CoraBot:
             except TelegramError as e:
                 log.warning("sabab yuborilmadi: %s", type(e).__name__)
         self.store.log("client", "service_reason", str(cv["id"]))
+        self.crm.emit("lead.rated", self.store.conv(cv["id"]), ct, self.s.public_base_url, key=f"{sid}-reason")
 
     # ------------------------------------------------------------- manager side
     async def _make_kp(self, conv_id: int) -> Optional[bytes]:
@@ -2695,6 +2698,103 @@ class CoraBot:
                 await self.refresh_card(cv["id"])
             except Exception:  # noqa: BLE001
                 log.exception("handoff timeout job failed for %s", cv["id"])
+
+    async def job_hub(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Cora Hub'da odamlar qilgan ishni bajaradi: mijozga xabar, «Olaman», «Hal qilindi» (baho so'rovi bilan) va h.k."""
+        try:
+            commands = await self.crm.pull_commands()
+        except Exception:  # noqa: BLE001
+            log.exception("Cora Hub buyruqlari olinmadi")
+            return
+        results = []
+        for c in commands:
+            try:
+                ok, err = await self.hub_command(c)
+            except Exception:  # noqa: BLE001
+                log.exception("Cora Hub buyrug'i bajarilmadi (%s)", c.get("id"))
+                ok, err = False, "error"
+            results.append({"id": c.get("id"), "ok": ok, "error": err})
+        await self.crm.ack_commands(results)
+
+    async def hub_command(self, c: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
+        """Bitta buyruq — menejer tugmalari bilan AYNAN bir xil: matnlar mijozning o'z tilida (tr)."""
+        try:
+            cid = int(c.get("conversation_id"))
+        except (TypeError, ValueError):
+            return False, "bad_conversation"
+        cv, ct = self.store.conv(cid), self.store.contact_by_conv(cid)
+        if not cv or not ct:
+            return False, "conversation_not_found"
+        p = c.get("payload") or {}
+        mg = p.get("manager") or {}
+        who = clean_field(mg.get("name") or "", 60) or "CORA"
+        first = who.split(" ")[0]
+        try:
+            uid = int(mg["id"]) if mg.get("id") else 0
+        except (TypeError, ValueError):
+            uid = 0
+        now, base = time.time(), self.s.public_base_url
+        self.store.log("hub", f"hub_{c.get('action')}_{p.get('status') or ''}".rstrip("_"), str(cid))
+
+        if c.get("action") == "send":
+            text = clean_text(p.get("text") or "", 3000)
+            if not text:
+                return False, "empty"
+            if not await self.send_to_client(ct, text, plain=True):
+                return False, "not_delivered"
+            upd: Dict[str, Any] = {"human_mode": 1, "status": "handed_off", "last_bot_ts": now}
+            if not cv.get("manager_name"):
+                upd.update(manager_name=who, claimed_ts=cv.get("claimed_ts") or now, **({"manager_id": uid} if uid else {}))
+            self.store.update_conv(cid, **upd)
+            self._touch_staff(cid)
+            self.store.add_message(cid, "assistant", f"[manager] {text}")
+            await self._hub_refresh(cid)
+            return True, None
+
+        take: Dict[str, Any] = {"manager_name": who, "claimed_ts": cv.get("claimed_ts") or now}
+        if uid:
+            take["manager_id"] = uid
+        status = p.get("status")
+        if status == "claim":
+            self.store.update_conv(cid, **take)
+            if p.get("notify"):
+                await self.send_to_client(ct, tr("staff_contacting", ct.get("lang"), name=_esc(first)))
+            self._touch_staff(cid)
+            self.crm.emit("lead.claimed", self.store.conv(cid), ct, base)
+        elif status == "cont":                                       # «Hal qilindi»: mijozdan darhol 1–5 ⭐ baho so'raladi
+            first_contact = not cv.get("contacted_ts")
+            upd = {"lead_status": "done", "done_ts": now, "contacted_ts": cv.get("contacted_ts") or now,
+                   "contacted_by": cv.get("contacted_by") or who}
+            if not cv.get("manager_name"):
+                upd.update(take)
+            self.store.update_conv(cid, **upd)
+            self._touch_staff(cid)
+            sid = self.store.add_service(cid, cv.get("handoff_ts") or cv.get("reported_ts"), uid, who) if first_contact else None
+            self.crm.emit("lead.contacted", self.store.conv(cid), ct, base)
+            if sid:
+                await self._ask_service_rating(ct, sid, cid)
+        elif status == "done":
+            self.store.update_conv(cid, lead_status="done", done_ts=now)
+            self.crm.emit("lead.done", self.store.conv(cid), ct, base)
+        elif status == "pend":                                       # qayta ochildi: keyingi «Hal qilindi» yana baho so'raydi
+            upd = {"lead_status": "pending", "done_ts": None, "contacted_ts": None}
+            if cv.get("status") == "rejected":
+                upd["status"] = "handed_off" if cv.get("human_mode") else "reported"
+            self.store.update_conv(cid, **upd)
+        elif status == "reject":
+            self.store.update_conv(cid, lead_status="rejected", done_ts=now)
+            self.crm.emit("lead.rejected", self.store.conv(cid), ct, base)
+        text = clean_text(p.get("text") or "", 3000)
+        if text and await self.send_to_client(ct, text, plain=True):
+            self.store.add_message(cid, "assistant", f"[manager] {text}")
+        await self._hub_refresh(cid)
+        return True, None
+
+    async def _hub_refresh(self, conv_id: int) -> None:
+        try:
+            await self.refresh_card(conv_id)
+        except TelegramError as e:
+            log.warning("karta yangilanmadi: %s", type(e).__name__)
 
     async def job_ticket_followup(self, context: ContextTypes.DEFAULT_TYPE) -> None:
         """«🆘 Muammo»: «Tugatildi» bosilmaguncha har 30 daqiqada guruhdan (yoki menejerdan) so'raladi: hal bo'ldimi?"""
