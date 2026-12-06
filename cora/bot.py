@@ -23,12 +23,13 @@ import os
 import re
 import tempfile
 import time
+import uuid
 from collections import defaultdict
 from types import SimpleNamespace
 from typing import Any, Dict, List, Optional, Tuple
 from zoneinfo import ZoneInfo
 
-from telegram import (InlineKeyboardButton, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup,
+from telegram import (InlineKeyboardButton, InputFile, InlineKeyboardMarkup, KeyboardButton, ReplyKeyboardMarkup,
                       ReplyKeyboardRemove, ReplyParameters, Update)
 from telegram.constants import ChatAction, ParseMode
 from telegram.error import BadRequest, Forbidden, NetworkError, TelegramError
@@ -226,6 +227,8 @@ class CoraBot:
         app.add_handler(MessageHandler(F.PHOTO, self.on_photo))
         app.add_handler(MessageHandler(F.Document.ALL, self.on_document))
         app.add_handler(MessageHandler(F.VOICE | F.AUDIO | F.VIDEO_NOTE, self.on_voice))
+        app.add_handler(MessageHandler(F.ChatType.PRIVATE & (F.VIDEO | F.ANIMATION), self.on_video))
+        app.add_handler(MessageHandler(F.ChatType.PRIVATE & F.LOCATION, self.on_location))
         app.add_handler(MessageHandler(F.TEXT & ~F.COMMAND, self.on_text))
         app.add_error_handler(self.on_error)
         jq = app.job_queue
@@ -329,14 +332,14 @@ class CoraBot:
         self.store.kv_set(k, str(n + 1))
         return True
 
-    def _hub_message(self, conv_id: int, role: str, text: str, ts: float) -> None:
+    def _hub_message(self, conv_id: int, role: str, text: str, ts: float, file: Optional[str] = None) -> None:
         """Cora Hub: telefoni bor (ya'ni lidi yuborilgan) suhbatdagi har yangi xabar."""
         if not self.crm.url:
             return
         ct = self.store.contact_by_conv(conv_id)
         if not ct or not ct.get("phone") or (self.store.conv(conv_id) or {}).get("route") == "other":
             return
-        self.crm.message(conv_id, role, text, ts)
+        self.crm.message(conv_id, role, text, ts, file)
 
     async def _send(self, bot, chat_id: int, text: str, safe_html: bool = False, plain: bool = False, **kw):
         """Odatda model matni (to_telegram_html bilan tozalanadi). safe_html=True: allaqachon xavfsiz HTML (hisobot).
@@ -687,8 +690,8 @@ class CoraBot:
             await self._deliver(update, context, reply, cv["id"], _resumed=True)
 
     # -- inson rejimida mijoz xabarlari menejerga: bir necha xabar BITTA xabarga yig'iladi, mijozga "yetkazildi" belgisi beriladi
-    async def relay_to_managers(self, cv: Dict[str, Any], ct: Dict[str, Any], text: str) -> None:
-        self.store.add_message(cv["id"], "user", text)
+    async def relay_to_managers(self, cv: Dict[str, Any], ct: Dict[str, Any], text: str, file: Optional[str] = None) -> None:
+        self.store.add_message(cv["id"], "user", text, file=file)
         self.store.update_conv(cv["id"], last_user_ts=time.time())      # faollik (va Meta 24 soat oynasi) hisobga olinadi
         if not (self.s.manager_chat_id or self.s.support_chat_id):
             return
@@ -724,6 +727,29 @@ class CoraBot:
                 self.fwd_support[(chat, mid)] = cv["id"]
             else:
                 self.fwd_map[mid] = cv["id"]
+
+    def _hub_media(self, cv: Dict[str, Any], m) -> Optional[str]:
+        """Mijozning rasm/ovoz/video/fayli Cora Hub suhbatida ham ko'rinsin: kalit darhol (xabar shu bilan yoziladi), yuklash fonda."""
+        if not self.crm.hub_base:
+            return None
+        ct = self.store.contact_by_conv(cv["id"])
+        if not ct or not ct.get("phone"):
+            return None
+        kind = self._media_kind(m)
+        media = (m.photo[-1] if kind == "photo" else getattr(m, kind, None)) if kind else None
+        if not media or kind == "sticker" or (getattr(media, "file_size", 0) or 0) > 20 * 1024 * 1024:
+            return None
+        key = uuid.uuid4().hex
+        mime = getattr(media, "mime_type", None) or {"photo": "image/jpeg", "voice": "audio/ogg", "video_note": "video/mp4"}.get(kind, "")
+        name = getattr(media, "file_name", None) or ""
+
+        async def upload() -> None:
+            f = await media.get_file()
+            data = bytes(await f.download_as_bytearray())
+            await self.crm.push_file(key, cv["id"], kind, data, mime, name)
+
+        asyncio.ensure_future(self._quiet(upload()))
+        return key
 
     async def _relay_later(self, conv_id: int) -> None:
         try:
@@ -2141,7 +2167,7 @@ class CoraBot:
         caption = clean_text(update.message.caption or "", 500)
         if self._in_human_mode(cv):
             await self._relay_media(cv, update.message)              # xodim rasmning o'zini ham ko'radi (chek, narx ro'yxati...)
-            return await self.relay_to_managers(cv, ct, "[photo]" + (f" {caption}" if caption else ""))
+            return await self.relay_to_managers(cv, ct, "[photo]" + (f" {caption}" if caption else ""), self._hub_media(cv, update.message))
         ph = update.message.photo[-1]
         if (ph.file_size and ph.file_size > MAX_PHOTO) or not self._quota(ct, "img"):
             return await self._send(context.bot, update.effective_chat.id, tr("daily_limit" if ph.file_size and ph.file_size <= MAX_PHOTO else "file_err", ct.get("lang")))
@@ -2167,7 +2193,7 @@ class CoraBot:
         name = d.file_name or ""
         if self._in_human_mode(cv):                                   # operator rejimi: fayl xodimga boradi (bot tahlil qilmaydi)
             await self._relay_media(cv, update.message)
-            return await self.relay_to_managers(cv, ct, f"[file] {clean_field(name, 80)}")
+            return await self.relay_to_managers(cv, ct, f"[file] {clean_field(name, 80)}", self._hub_media(cv, update.message))
         if (d.file_size and d.file_size > MAX_FILE) or not name.lower().endswith(DOC_EXT) or not self._quota(ct, "doc"):
             await self._send(context.bot, update.effective_chat.id, tr("file_err", lang))
             return
@@ -2198,7 +2224,8 @@ class CoraBot:
         m = update.message
         if self._in_human_mode(cv):                                   # operator rejimi: xodim ovozning o'zini eshitadi (bot "ovoz tushunilmadi" demaydi)
             await self._relay_media(cv, m)
-            return await self.relay_to_managers(cv, ct, "[voice]")
+            kind = "video_note" if m.video_note else "audio" if m.audio else "voice"
+            return await self.relay_to_managers(cv, ct, f"[{kind}]", self._hub_media(cv, m))
         media = m.voice or m.audio or m.video_note
         if (not self.stt.enabled or not media or (getattr(media, "duration", 0) or 0) > 180
                 or (getattr(media, "file_size", 0) or 0) > MAX_FILE or not self._quota(ct, "voice")):
@@ -2213,6 +2240,31 @@ class CoraBot:
         if not text:
             return await self._send(context.bot, update.effective_chat.id, tr("voice", ct.get("lang")))
         await self._process_text(update, context, text, history_prefix="[voice] ")
+
+    @guarded
+    async def on_video(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Video/GIF: operator rejimida xodimga (va Cora Hub'ga); aks holda bot buni ko'ra olmasligini halol aytadi."""
+        ct, cv = self._ctx(update)
+        m = update.message
+        caption = clean_text(m.caption or "", 500)
+        if self._in_human_mode(cv):
+            await self._relay_media(cv, m)
+            kind = "video" if m.video else "animation"
+            return await self.relay_to_managers(cv, ct, f"[{kind}]" + (f" {caption}" if caption else ""), self._hub_media(cv, m))
+        if caption:
+            return await self._process_text(update, context, caption, history_prefix="[video] ")
+        await self._send(context.bot, update.effective_chat.id, tr("file_err", ct.get("lang")))
+
+    @guarded
+    async def on_location(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Joylashuv: operator rejimida xodimga (xaritada ochiladi); aks holda bot manzil sifatida qabul qiladi."""
+        ct, cv = self._ctx(update)
+        loc = update.message.location
+        coords = f"{loc.latitude:.6f},{loc.longitude:.6f}"
+        if self._in_human_mode(cv):
+            await self._relay_media(cv, update.message)
+            return await self.relay_to_managers(cv, ct, f"[location] {coords}")
+        await self._process_text(update, context, f"📍 https://maps.google.com/?q={coords}", history_prefix="[location] ")
 
     # ------------------------------------------------------------- callbacks
     @guarded
@@ -2738,16 +2790,27 @@ class CoraBot:
 
         if c.get("action") == "send":
             text = clean_text(p.get("text") or "", 3000)
-            if not text:
+            media, loc = p.get("media") or None, p.get("location") or None
+            if not text and not media and not loc:
                 return False, "empty"
-            if not await self.send_to_client(ct, text, plain=True):
+            if media or loc:
+                ok, err = await self._hub_send_media(ct, cid, media, loc, text)
+                if not ok:
+                    return False, err
+            elif not await self.send_to_client(ct, text, plain=True):
                 return False, "not_delivered"
             upd: Dict[str, Any] = {"human_mode": 1, "status": "handed_off", "last_bot_ts": now}
             if not cv.get("manager_name"):
                 upd.update(manager_name=who, claimed_ts=cv.get("claimed_ts") or now, **({"manager_id": uid} if uid else {}))
             self.store.update_conv(cid, **upd)
             self._touch_staff(cid)
-            self.store.add_message(cid, "assistant", f"[manager] {text}")
+            if media:
+                line, key = f"[manager] [{media.get('kind') or 'document'}] {text}".rstrip(), media.get("key")
+            elif loc:
+                line, key = f"[manager] [location] {float(loc['lat']):.6f},{float(loc['lng']):.6f}" + (f"\n{text}" if text else ""), None
+            else:
+                line, key = f"[manager] {text}", None
+            self.store.add_message(cid, "assistant", line, file=key)
             await self._hub_refresh(cid)
             return True, None
 
@@ -2788,6 +2851,53 @@ class CoraBot:
         if text and await self.send_to_client(ct, text, plain=True):
             self.store.add_message(cid, "assistant", f"[manager] {text}")
         await self._hub_refresh(cid)
+        return True, None
+
+    async def _hub_send_media(self, ct: Dict[str, Any], cid: int, media: Optional[Dict[str, Any]],
+                              loc: Optional[Dict[str, Any]], caption: str) -> Tuple[bool, Optional[str]]:
+        """Cora Hub'dan: rasm, video, ovozli xabar, musiqa, fayl yoki xaritadagi nuqta — Telegram'ning o'z ko'rinishida."""
+        if loc:
+            try:
+                lat, lng = float(loc["lat"]), float(loc["lng"])
+            except (KeyError, TypeError, ValueError):
+                return False, "bad_location"
+            if ct["channel"] != "telegram":                          # boshqa kanallarda — xarita havolasi
+                ok = await self.send_to_client(ct, f"📍 https://maps.google.com/?q={lat},{lng}" + (f"\n{caption}" if caption else ""), plain=True)
+                return (True, None) if ok else (False, "not_delivered")
+            try:
+                await self.bot.send_location(int(ct["ext_id"]), latitude=lat, longitude=lng)
+            except TelegramError as e:
+                log.warning("joylashuv yetkazilmadi: %s", type(e).__name__)
+                return False, "not_delivered"
+            if caption and not await self.send_to_client(ct, caption, plain=True):
+                return False, "not_delivered"
+            return True, None
+        if ct["channel"] != "telegram":
+            return False, "media_not_supported"
+        data = await self.crm.pull_file(str(media.get("key") or ""))
+        if not data:
+            return False, "file_not_found"
+        kind = media.get("kind") or "document"
+        name = clean_field(media.get("name") or "", 120) or {"photo": "photo.jpg", "voice": "voice.ogg", "video": "video.mp4"}.get(kind, "file")
+        cap = {"caption": caption[:1024]} if caption and kind != "video_note" else {}
+        chat = int(ct["ext_id"])
+        f = InputFile(data, filename=name)
+        try:
+            if kind == "photo":
+                await self.bot.send_photo(chat, f, **cap)
+            elif kind == "video":
+                await self.bot.send_video(chat, f, **cap)
+            elif kind == "animation":
+                await self.bot.send_animation(chat, f, **cap)
+            elif kind == "voice":
+                await self.bot.send_voice(chat, f, **cap)
+            elif kind == "audio":
+                await self.bot.send_audio(chat, f, **cap)
+            else:
+                await self.bot.send_document(chat, f, **cap)
+        except TelegramError as e:
+            log.warning("Hub fayli mijozga yetkazilmadi: %s", type(e).__name__)
+            return False, "not_delivered"
         return True, None
 
     async def _hub_refresh(self, conv_id: int) -> None:

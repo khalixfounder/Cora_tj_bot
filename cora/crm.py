@@ -7,6 +7,7 @@ Tashqariga ketadigan BARCHA mijoz matnlari tozalanadi (boshqaruv/ko'rinmas belgi
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import hmac
 import json
@@ -145,6 +146,35 @@ class Crm:
             return None
         return r.json()
 
+    async def pull_file(self, key: str) -> Optional[bytes]:
+        """Xodim Cora Hub'da biriktirgan rasm/ovoz/fayl (mijozga yuborish uchun)."""
+        if not self.hub_base:
+            return None
+        body = json.dumps({"key": key, "ts": time.time()}).encode()
+        try:
+            r = await self.client.post(self.hub_base + "/files/pull", content=body, timeout=60, headers={
+                "Content-Type": "application/json", "X-Cora-Signature": sign(self.secret, body)})
+        except httpx.HTTPError as e:
+            log.info("Cora Hub fayli olinmadi: %s", type(e).__name__)
+            return None
+        return r.content if r.status_code == 200 else None
+
+    async def push_file(self, key: str, conv_id: int, kind: str, data: bytes, mime: str = "", name: str = "") -> bool:
+        """Mijoz botga yuborgan rasm/ovoz/fayl — Cora Hub suhbatida ko'rinsin."""
+        if not self.hub_base or not data:
+            return False
+        body = json.dumps({"key": key, "conversation_id": conv_id, "kind": kind, "mime": mime, "name": name or None,
+                           "data": base64.b64encode(data).decode(), "ts": time.time()}).encode()
+        try:
+            r = await self.client.post(self.hub_base + "/files", content=body, timeout=60, headers={
+                "Content-Type": "application/json", "X-Cora-Signature": sign(self.secret, body)})
+        except httpx.HTTPError as e:
+            log.info("Cora Hub'ga fayl yuborilmadi: %s", type(e).__name__)
+            return False
+        if r.status_code != 200:
+            log.warning("Cora Hub /files: HTTP %s", r.status_code)
+        return r.status_code == 200
+
     async def pull_commands(self) -> List[Dict[str, Any]]:
         if not self.hub_base:
             return []
@@ -155,14 +185,14 @@ class Crm:
         if self.hub_base and results:
             await self._hub_post("/commands/ack", {"results": results})
 
-    def message(self, conv_id: int, role: str, text: str, ts: float) -> None:
+    def message(self, conv_id: int, role: str, text: str, ts: float, file: Optional[str] = None) -> None:
         """Lid allaqachon yuborilgan suhbatdagi har yangi xabar — Cora Hub'da suhbat jonli ko'rinadi."""
         if not self.url:
             return
         self.store.enqueue("lead.message", {
             "event": "lead.message", "conversation_id": conv_id,
             "idempotency_key": f"cora-msg-{conv_id}-{role}-{int(ts * 1000)}",
-            "message": _message({"role": role, "text": text, "ts": ts}),
+            "message": {**_message({"role": role, "text": text, "ts": ts}), **({"file": file} if file else {})},
         }, "webhook", conv_id)
 
     def notice(self, text: str, conv_id: Optional[int] = None) -> None:

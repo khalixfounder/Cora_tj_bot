@@ -1,7 +1,10 @@
 """Cora Hub: support tickets, chat history and manager alerts reach the Hub through the same signed webhook queue."""
+import asyncio
 import json
+from types import SimpleNamespace as NS
 
 from tests.test_cards_and_flow import give_phone, tbot
+from tests.test_telegram import tg_update
 from tests.test_integrations import make_lead, run
 
 
@@ -102,3 +105,87 @@ def test_hub_base_only_for_a_cora_hub_url(tmp_path):
     assert cora.crm.hub_base == ""
     cora.crm.url, cora.crm.secret = "http://127.0.0.1:8000/api/v1/integrations/bot/webhook", "s"
     assert cora.crm.hub_base == "http://127.0.0.1:8000/api/v1/integrations/bot"
+
+
+# ------------------------------------------------------------------ photos, voice, files and locations
+def media_bot(cora):
+    calls = []
+
+    def rec(name):
+        async def f(chat_id, *a, **kw):
+            calls.append((name, chat_id, a, kw))
+            return NS(message_id=1)
+        return f
+
+    for name in ("send_photo", "send_video", "send_voice", "send_audio", "send_animation", "send_document", "send_location"):
+        setattr(cora.bot, name, rec(name))
+    return calls
+
+
+def test_photo_from_the_hub_reaches_the_customer_with_its_caption(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    cid = give_phone(st)["conv"]["id"]
+    calls = media_bot(cora)
+    pulled = []
+
+    async def pull_file(key):
+        pulled.append(key)
+        return b"\x89PNG..." if key == "a" * 32 else None
+
+    cora.crm.pull_file = pull_file
+    media = {"key": "a" * 32, "kind": "photo", "name": "chek.png", "mime": "image/png"}
+    assert hub(cora, cid, action="send", text="Mana chek", media=media, manager={"name": "Vali"}) == (True, None)
+    name, chat, args, kw = calls[-1]
+    assert name == "send_photo" and chat == 5 and kw["caption"] == "Mana chek" and args[0].filename == "chek.png"
+    assert st.history(cid)[-1]["text"] == "[manager] [photo] Mana chek"
+    assert outbox(st, "lead.message")[-1]["message"]["file"] == "a" * 32     # the Hub shows the photo with the line
+
+    voice = {"key": "b" * 32, "kind": "voice", "name": "voice.ogg", "mime": "audio/ogg"}
+    assert hub(cora, cid, action="send", media=voice) == (False, "file_not_found")
+
+
+def test_location_from_the_hub_is_a_map_pin(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    cid = give_phone(st)["conv"]["id"]
+    calls = media_bot(cora)
+    assert hub(cora, cid, action="send", text="Ofisimiz shu yerda", location={"lat": 38.5598, "lng": 68.787}) == (True, None)
+    assert calls[-1][0] == "send_location" and calls[-1][3] == {"latitude": 38.5598, "longitude": 68.787}
+    assert to_client(cora)[-1][0] == "Ofisimiz shu yerda"
+    assert st.history(cid)[-1]["text"].startswith("[manager] [location] 38.559800,68.787000")
+
+
+def test_customer_location_and_photo_reach_staff_and_the_hub(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    cid = give_phone(st)["conv"]["id"]
+    st.update_conv(cid, human_mode=1, status="handed_off")
+    cora.crm.url, cora.crm.secret = "http://127.0.0.1:8000/api/v1/integrations/bot/webhook", "s"
+    pushed = []
+
+    async def push_file(key, conv_id, kind, data, mime="", name=""):
+        pushed.append((key, conv_id, kind, data, mime))
+        return True
+
+    cora.crm.push_file = push_file
+
+    u = tg_update()
+    u.message.message_id = 70
+    u.message.location = NS(latitude=38.55, longitude=68.78)
+    run(cora.on_location(u, ctx))
+    assert st.history(cid)[-1]["text"] == "[location] 38.550000,68.780000"
+
+    async def get_file():
+        async def dl():
+            return bytearray(b"jpegdata")
+        return NS(download_as_bytearray=dl)
+
+    u = tg_update()
+    u.message.message_id = 71
+    u.message.photo = [NS(file_size=10, get_file=get_file)]
+    u.message.caption = "singan printer"
+    for k in ("document", "video", "animation", "sticker"):
+        setattr(u.message, k, None)
+    run(cora.on_photo(u, ctx))
+    run(asyncio.sleep(0.05))
+    key = outbox(st, "lead.message")[-1]["message"]["file"]
+    assert st.history(cid)[-1]["text"] == "[photo] singan printer"
+    assert pushed == [(key, cid, "photo", b"jpegdata", "image/jpeg")]
