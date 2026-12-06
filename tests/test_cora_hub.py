@@ -190,3 +190,21 @@ def test_customer_location_and_photo_reach_staff_and_the_hub(tmp_path):
     key = outbox(st, "lead.message")[-1]["message"]["file"]
     assert st.history(cid)[-1]["text"] == "[photo] singan printer"
     assert pushed == [(key, cid, "photo", b"jpegdata", "image/jpeg")]
+
+
+def test_live_flush_sends_only_hub_messages_and_never_twice(tmp_path):
+    import httpx
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    seen = []
+    cora.crm.client = httpx.AsyncClient(transport=httpx.MockTransport(lambda r: seen.append(r.headers["X-Cora-Event"]) or httpx.Response(200)))
+    cid = make_lead(st)
+    st.enqueue("lead.message", {"event": "lead.message", "conversation_id": cid}, "webhook", cid)
+    st.enqueue("lead.created", {"event": "lead.created"}, "bito", cid)
+
+    async def both():
+        return await asyncio.gather(cora.crm.flush_live(), cora.crm.flush_live())
+
+    run(both())
+    assert seen.count("lead.message") == 1                     # the lock: never sent twice
+    assert st.due_outbox(sink="bito")                           # BITO waits for the regular minute job
+    assert run(cora.crm.flush_live()) == 0

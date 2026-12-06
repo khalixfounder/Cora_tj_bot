@@ -7,6 +7,7 @@ Tashqariga ketadigan BARCHA mijoz matnlari tozalanadi (boshqaruv/ko'rinmas belgi
 """
 from __future__ import annotations
 
+import asyncio
 import base64
 import hashlib
 import hmac
@@ -97,6 +98,7 @@ class Crm:
         self.store, self.url, self.secret, self.bito = store, url, secret, bito
         self.client = client or httpx.AsyncClient(timeout=15, follow_redirects=False)
         self.last_results: List[Dict[str, Any]] = []
+        self._flush_lock = asyncio.Lock()  # tez (2 s) va oddiy (60 s) navbat bir vaqtda ikki marta yubormasin
         if url and not url.startswith("https://") and "localhost" not in url and "127.0.0.1" not in url:
             log.warning("CRM_WEBHOOK_URL https emas — mijoz telefon raqami ochiq uzatiladi!")
 
@@ -215,11 +217,26 @@ class Crm:
 
     async def flush(self) -> int:
         """Navbatdagi yuborilmaganlarni jo'natadi. Qaytadi: muvaffaqiyatli soni (tafsilot: self.last_results)."""
-        self.last_results = []
         if not self.enabled:
+            self.last_results = []
             return 0
+        async with self._flush_lock:
+            self.last_results = []
+            return await self._flush(self.store.due_outbox(), self.last_results)
+
+    async def flush_live(self) -> int:
+        """Faqat Cora Hub webhook navbati — suhbat xabarlari Hub'da bir-ikki soniyada ko'rinsin."""
+        if not self.url:
+            return 0
+        rows = self.store.due_outbox(sink="webhook")
+        if not rows:
+            return 0
+        async with self._flush_lock:
+            return await self._flush(self.store.due_outbox(sink="webhook"), [])
+
+    async def _flush(self, rows: List[Dict[str, Any]], results: List[Dict[str, Any]]) -> int:
         ok_n = 0
-        for row in self.store.due_outbox():
+        for row in rows:
             sink = row.get("sink") or "webhook"
             if sink == "bito":
                 if not self.bito_enabled:
@@ -235,7 +252,7 @@ class Crm:
                 self.store.outbox_result(row["id"], True)
                 self.store.log("bito", "lead_synced", f"conv:{row.get('conv_id')}",
                                {"order_created": res.get("order_created"), "tasks": res.get("tasks")})
-                self.last_results.append(dict(res, sink="bito"))
+                results.append(dict(res, sink="bito"))
                 ok_n += 1
                 continue
             if not self.url:

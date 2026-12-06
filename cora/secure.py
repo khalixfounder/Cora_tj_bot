@@ -61,6 +61,10 @@ def install_logging(level: int = logging.INFO) -> None:
     # Bu kutubxonalar INFO'da to'liq URL (ichida bot tokeni) yozadi — o'chiramiz.
     for name in ("httpx", "httpcore", "telegram", "telegram.ext", "hpack", "aiohttp.access"):
         logging.getLogger(name).setLevel(logging.WARNING)
+    # Cora Hub ishlari har 2 soniyada: "Running job ... executed successfully" log'ni to'ldirmasin,
+    # oldingisi tugamay qolgan navbat o'tkazib yuborilishi esa odatiy hol.
+    logging.getLogger("apscheduler.executors.default").setLevel(logging.WARNING)
+    logging.getLogger("apscheduler.scheduler").setLevel(logging.ERROR)
 
 
 # --------------------------------------------------------------------------- #

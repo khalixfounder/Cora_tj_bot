@@ -236,7 +236,8 @@ class CoraBot:
             jq.run_repeating(self.job_silence, interval=300, first=60)
             jq.run_repeating(self.job_reminders, interval=600, first=120)
             jq.run_repeating(self.job_crm, interval=60, first=20)
-            jq.run_repeating(self.job_hub, interval=10, first=15)          # Cora Hub'dagi ishlar (mijozga xabar, holat)
+            jq.run_repeating(self.job_hub, interval=2, first=15)           # Cora Hub'dagi ishlar (mijozga xabar, holat) — tez, chat kabi
+            jq.run_repeating(self.job_live, interval=2, first=10)          # suhbat xabarlari Cora Hub'ga darhol
             jq.run_repeating(self.job_handoff_timeout, interval=120, first=90)
             jq.run_repeating(self.job_ticket_followup, interval=300, first=150)
             jq.run_daily(self.job_digest, time=dt.time(19, 0, tzinfo=self.tz))
@@ -2752,6 +2753,13 @@ class CoraBot:
                 await self.refresh_card(cv["id"])
             except Exception:  # noqa: BLE001
                 log.exception("handoff timeout job failed for %s", cv["id"])
+
+    async def job_live(self, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Suhbat xabarlari Cora Hub'ga 60 s emas, 2 s ichida yetsin (Hub chati Telegram kabi jonli)."""
+        try:
+            await self.crm.flush_live()
+        except Exception:  # noqa: BLE001
+            log.exception("Cora Hub'ga tezkor yuborish bo'lmadi")
 
     async def job_hub(self, context: ContextTypes.DEFAULT_TYPE) -> None:
         """Cora Hub'da odamlar qilgan ishni bajaradi: mijozga xabar, «Olaman», «Hal qilindi» (baho so'rovi bilan) va h.k."""
