@@ -208,3 +208,15 @@ def test_live_flush_sends_only_hub_messages_and_never_twice(tmp_path):
     assert seen.count("lead.message") == 1                     # the lock: never sent twice
     assert st.due_outbox(sink="bito")                           # BITO waits for the regular minute job
     assert run(cora.crm.flush_live()) == 0
+
+
+def test_hub_sends_a_login_code_to_a_staff_member(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/h")
+    cora.bot.sent.clear()
+    r = run(cora.hub_command({"id": 7, "conversation_id": "staff", "action": "staff_dm",
+                              "payload": {"tg_id": 4242, "text": "Cora kirish kodi: 123456"}}))
+    assert r == (True, None)
+    assert [(c, t) for c, t, kw in cora.bot.sent] == [(4242, "Cora kirish kodi: 123456")]
+    assert outbox(st, "bot.notice") == [] and outbox(st, "lead.message") == []
+    assert run(cora.hub_command({"id": 8, "conversation_id": "staff", "action": "staff_dm",
+                                 "payload": {"tg_id": "x", "text": "a"}})) == (False, "bad_recipient")

@@ -2780,6 +2780,21 @@ class CoraBot:
 
     async def hub_command(self, c: Dict[str, Any]) -> Tuple[bool, Optional[str]]:
         """Bitta buyruq — menejer tugmalari bilan AYNAN bir xil: matnlar mijozning o'z tilida (tr)."""
+        if c.get("action") == "staff_dm":                       # Cora Hub: xodimning o'ziga (masalan, kirish kodi)
+            p = c.get("payload") or {}
+            try:
+                tg = int(p.get("tg_id"))
+            except (TypeError, ValueError):
+                return False, "bad_recipient"
+            text = clean_text(p.get("text") or "", 1000)
+            if not text or tg <= 0:
+                return False, "empty"
+            try:                                                  # to'g'ridan-to'g'ri: Hub'ga qayta yozilmaydi (kod sir)
+                await self.bot.send_message(tg, text, protect_content=True)
+            except TelegramError:
+                return False, "not_delivered"
+            self.store.log("hub", "hub_staff_dm", str(tg))
+            return True, None
         try:
             cid = int(c.get("conversation_id"))
         except (TypeError, ValueError):
