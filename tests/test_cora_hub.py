@@ -220,3 +220,27 @@ def test_hub_sends_a_login_code_to_a_staff_member(tmp_path):
     assert outbox(st, "bot.notice") == [] and outbox(st, "lead.message") == []
     assert run(cora.hub_command({"id": 8, "conversation_id": "staff", "action": "staff_dm",
                                  "payload": {"tg_id": "x", "text": "a"}})) == (False, "bad_recipient")
+
+
+def test_staff_links_their_telegram_through_a_start_link(tmp_path):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/api/v1/integrations/bot/webhook")
+    cora.crm.secret = cora.crm.secret or "s"
+    calls = []
+
+    async def hub_post(path, data):
+        calls.append((path, data))
+        return {"ok": True, "text": "✅ Telegram Cora hisobingizga ulandi (Ali)."} if data["token"] == "good" else \
+            {"ok": False, "error": "expired", "lang": "uz"}
+
+    cora.crm._hub_post = hub_post
+    cora.bot.sent.clear()
+    ctx.args = ["link_good"]
+    run(cora.cmd_start(tg_update(uid=4242, text="/start link_good"), ctx))
+    assert calls == [("/staff-link", {"token": "good", "tg_id": 4242, "username": ""})]
+    assert cora.bot.sent[-1][1].startswith("✅")
+    ctx.args = ["link_bad<script>"]
+    run(cora.cmd_start(tg_update(uid=4242, text="/start link_bad"), ctx))
+    assert calls[-1][1]["token"] == "badscript" and "eskirgan" in cora.bot.sent[-1][1]
+    # a staff link never opens a customer conversation or a lead
+    assert outbox(st, "lead.created") == [] and outbox(st, "lead.message") == []
+    ctx.args = []

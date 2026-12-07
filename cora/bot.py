@@ -1675,11 +1675,52 @@ class CoraBot:
             self.s = dataclasses.replace(self.s, support_chat_id=new)
             self.store.log("bot", "support_group_migrated", f"chat:{new}")
 
+    STAFF_LINK_TEXTS = {
+        "expired": {"uz": "⌛ Havola eskirgan yoki ishlatilgan. Cora'da «Telegramni ulash»ni qayta bosing.",
+                    "tg": "⌛ Пайванд кӯҳна шуд ё истифода шудааст. Дар Cora «Пайваст кардани Telegram»-ро дубора пахш кунед.",
+                    "ru": "⌛ Ссылка устарела или уже использована. Нажмите «Привязать Telegram» в Cora ещё раз.",
+                    "en": "⌛ The link has expired or was already used. Press “Link Telegram” in Cora again."},
+        "taken": {"uz": "⚠️ Bu Telegram boshqa xodimning hisobiga ulangan. Admin bilan bog'laning.",
+                  "tg": "⚠️ Ин Telegram ба ҳисоби корманди дигар пайваст аст. Ба админ муроҷиат кунед.",
+                  "ru": "⚠️ Этот Telegram уже привязан к другому сотруднику. Обратитесь к админу.",
+                  "en": "⚠️ This Telegram is linked to another employee. Contact an admin."},
+        "already": {"uz": "⚠️ Hisobingizga boshqa Telegram ulangan. Uni faqat admin o'zgartira oladi.",
+                    "tg": "⚠️ Ба ҳисоби шумо Telegram-и дигар пайваст аст. Онро танҳо админ иваз карда метавонад.",
+                    "ru": "⚠️ К вашему аккаунту привязан другой Telegram. Изменить его может только админ.",
+                    "en": "⚠️ Another Telegram is linked to your account. Only an admin can change it."},
+        "offline": {"uz": "⚠️ Cora bilan aloqa yo'q. Birozdan keyin havolani qayta oching.",
+                    "tg": "⚠️ Пайвастшавӣ бо Cora нест. Баъдтар пайвандро дубора кушоед.",
+                    "ru": "⚠️ Нет связи с Cora. Откройте ссылку ещё раз чуть позже.",
+                    "en": "⚠️ Cora can't be reached. Open the link again a bit later."},
+    }
+
+    async def _staff_link(self, update: Update, context: ContextTypes.DEFAULT_TYPE, token: str) -> None:
+        """t.me/<bot>?start=link_<token>: Cora Hub'dagi xodim hisobiga shu Telegram ulanadi (kirish kodi shu yerga keladi).
+        Token bir martalik va qisqa muddatli; tekshiruvni Hub qiladi (imzolangan so'rov). Mijoz suhbati OCHILMAYDI."""
+        u, chat = update.effective_user, update.effective_chat
+        lang = (getattr(u, "language_code", None) or "ru")[:2]
+        token = "".join(ch for ch in token if ch.isalnum() or ch in "-_")[:64]
+        r = await self.crm._hub_post("/staff-link", {"token": token, "tg_id": u.id,
+                                                     "username": getattr(u, "username", None) or ""}) \
+            if self.crm.hub_base and token else None
+        self.store.log("security", "staff_link", f"user:{u.id}", {"ok": bool(r and r.get("ok"))})
+        if r and r.get("ok"):
+            text = r.get("text") or "✅"
+        else:
+            key = (r or {}).get("error") if r else "offline"
+            texts = self.STAFF_LINK_TEXTS.get(key) or self.STAFF_LINK_TEXTS["expired"]
+            lang = (r or {}).get("lang") or lang
+            text = texts.get(lang) or texts["ru"]
+        await self._send(context.bot, chat.id, text, plain=True)
+
     # ------------------------------------------------------------- commands
     @guarded
     async def cmd_start(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if update.effective_chat.type != "private":
             return await self._group_start(update, context)
+        args = list(getattr(context, "args", None) or [])
+        if args and str(args[0]).startswith("link_"):        # Cora Hub xodimi Telegramini ulayapti (kirish kodi uchun)
+            return await self._staff_link(update, context, str(args[0])[5:])
         if self._group_manager_chat(update):
             return
         if self._try_pair(update):
