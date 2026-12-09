@@ -2900,8 +2900,9 @@ class CoraBot:
             text = clean_text(p.get("text") or "", 1000)
             if not text or tg <= 0:
                 return False, "empty"
+            kb = self._staff_kb(p.get("buttons"))                 # egaga ruxsat so'rovi: ✅ / ❌ (sp:ap:...)
             try:                                                  # to'g'ridan-to'g'ri: Hub'ga qayta yozilmaydi (kod sir)
-                await self.bot.send_message(tg, text, protect_content=True)
+                await self.bot.send_message(tg, text, protect_content=True, reply_markup=kb)
             except TelegramError:
                 return False, "not_delivered"
             self.store.log("hub", "hub_staff_dm", str(tg))
