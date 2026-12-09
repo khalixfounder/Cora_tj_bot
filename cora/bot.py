@@ -173,6 +173,7 @@ class CoraBot:
         self._grp_last: Dict[Tuple[int, str], float] = {}             # guruhda bir xil javob takrorlanmasin (spam/loop himoyasi)
         self._vis_cache: Dict[int, Tuple[float, Optional[bool]]] = {}
         self._bcast: Dict[int, Dict[str, Any]] = {}                   # admin tasdiqlashini kutayotgan ommaviy xabar
+        self._staff_known: Dict[int, Tuple[bool, float]] = {}            # tg_id -> (Cora Hub xodimimi, qachongacha)
         self._bcast_wait: Dict[int, float] = {}                       # /xabar bosildi: adminning KEYINGI xabari e'lon bo'ladi
         self._seen_chats: set = set()                                  # shu ishga tushishda ro'yxatga olingan guruhlar (bazaga bir marta yoziladi)  # guruhda bot hamma xabarni ko'radimi (30 soniya keshlanadi)
         self.mode = getattr(brain, "mode", "llm")
@@ -196,7 +197,9 @@ class CoraBot:
                    .request(HTTPXRequest(connection_pool_size=32, connect_timeout=20, read_timeout=30, write_timeout=30, pool_timeout=15))
                    .get_updates_request(HTTPXRequest(connect_timeout=20, read_timeout=40, write_timeout=30, pool_timeout=15)).build())
         self.bot = app.bot
-        app.add_handler(MessageHandler(F.ChatType.PRIVATE & ~F.COMMAND, self.on_bcast_capture), group=-2)   # /xabar dan keyingi xabar = e'lon
+        app.add_handler(MessageHandler(F.ChatType.PRIVATE & ~F.COMMAND, self.on_bcast_capture), group=-2)
+        app.add_handler(MessageHandler(F.ChatType.PRIVATE & ~F.COMMAND & (F.TEXT | F.PHOTO | F.Document.ALL),
+                                       self.on_staff_payment), group=-3)                    # xodim: chek + «Tanga Market 3 oy» → Cora Hub'ga to'lov   # /xabar dan keyingi xabar = e'lon
         app.add_handler(TypeHandler(Update, self._log_update), group=-1)      # kuzatuv: nima kelganini logda ko'rish (matn/ID yozilmaydi)
         app.add_handler(ChatMemberHandler(self.on_my_chat_member, ChatMemberHandler.MY_CHAT_MEMBER))
         app.add_handler(MessageHandler(F.StatusUpdate.MIGRATE, self.on_migrate))
@@ -1704,6 +1707,7 @@ class CoraBot:
                                                      "username": getattr(u, "username", None) or ""}) \
             if self.crm.hub_base and token else None
         self.store.log("security", "staff_link", f"user:{u.id}", {"ok": bool(r and r.get("ok"))})
+        self._staff_known.pop(u.id, None)                                  # endi xodim — to'lovlarni botga yoza oladi
         if r and r.get("ok"):
             text = r.get("text") or "✅"
         else:
@@ -1845,6 +1849,70 @@ class CoraBot:
             self._bcast_wait[uid] = time.time()
             return await self._reply_here(update, context, BCAST_HELP, safe_html=True)
         await self._bcast_preview(update, context, getattr(src, "message_id", None), text)
+
+    # ------------------------------------------------------------- xodim: to'lovni botga yozadi
+    STAFF_TTL = 600
+
+    async def _is_staff(self, tg_id: int) -> bool:
+        """Cora Hub'da shu Telegram ulangan xodimmi (10 daqiqa eslab qolinadi)."""
+        hit = self._staff_known.get(tg_id)
+        if hit and hit[1] > time.time():
+            return hit[0]
+        r = await self.crm.staff_payment({"tg_id": tg_id, "probe": True})
+        if r is None:
+            return False                                                    # Hub javob bermasa — oddiy oqim, eslab qolinmaydi
+        known = bool(r.get("staff"))
+        self._staff_known[tg_id] = (known, time.time() + self.STAFF_TTL)
+        return known
+
+    @staticmethod
+    def _staff_kb(buttons) -> Optional[InlineKeyboardMarkup]:
+        rows = [[InlineKeyboardButton(str(b.get("text") or "")[:60], callback_data=("sp:" + str(b.get("data") or ""))[:64])
+                 for b in (row or []) if b.get("data")] for row in (buttons or [])]
+        rows = [r for r in rows if r]
+        return InlineKeyboardMarkup(rows) if rows else None
+
+    async def on_staff_payment(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        """Xodim chek rasmini va «Tanga Market 3 oy» / «ustanovka 500» deb yozsa — Cora Hub to'lovni darhol qo'shadi.
+        Mijozlar uchun hech narsa o'zgarmaydi (Hub «xodim emas» desa, oddiy oqim davom etadi)."""
+        u, chat, m = update.effective_user, update.effective_chat, update.message
+        if not m or not u or not self.crm.hub_base or u.id in self._bcast_wait:
+            return
+        if not await self._is_staff(u.id):
+            return
+        payload: Dict[str, Any] = {"tg_id": u.id, "text": (m.text or m.caption or "")[:1000]}
+        photos, doc = getattr(m, "photo", None), getattr(m, "document", None)
+        media = photos[-1] if photos else doc
+        if media is not None:
+            mime = "image/jpeg" if photos else (getattr(media, "mime_type", None) or "")
+            if not (mime.startswith("image/") or mime == "application/pdf"):
+                return                                                      # chek emas — oddiy oqim
+            if (getattr(media, "file_size", 0) or 0) > 10 * 1024 * 1024:
+                await self._send(context.bot, chat.id, "⚠️ Fayl 10 MB dan katta.", plain=True, _hub=False)
+                raise ApplicationHandlerStop
+            f = await media.get_file()
+            data = bytes(await f.download_as_bytearray())
+            payload["file"] = {"data": base64.b64encode(data).decode(), "mime": mime,
+                               "name": getattr(media, "file_name", None) or "chek.jpg"}
+        r = await self.crm.staff_payment(payload)
+        if not r or not r.get("handled"):
+            return
+        self.store.log("hub", "staff_payment", str(u.id))
+        await self._send(context.bot, chat.id, r.get("text") or "✅", safe_html=True, _hub=False,
+                         reply_markup=self._staff_kb(r.get("buttons")), reply_to_message_id=m.message_id)
+        raise ApplicationHandlerStop
+
+    async def _staff_payment_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+        q = update.callback_query
+        await self._fire(q.answer())
+        r = await self.crm.staff_payment({"tg_id": q.from_user.id, "button": (q.data or "")[3:64]})
+        if not r or not r.get("handled"):
+            return
+        text, kb = r.get("text") or "✅", self._staff_kb(r.get("buttons"))
+        try:
+            await q.edit_message_text(text, parse_mode=ParseMode.HTML, reply_markup=kb)
+        except BadRequest:
+            await self._send(context.bot, q.message.chat_id, text, safe_html=True, _hub=False, reply_markup=kb)
 
     async def on_bcast_capture(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         if await self._bcast_capture(update, context):
@@ -2314,6 +2382,8 @@ class CoraBot:
     async def on_callback(self, update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         q = update.callback_query
         data = (q.data or "")[:64]
+        if data.startswith("sp:"):
+            return await self._staff_payment_callback(update, context)
         if data.startswith("mg:"):
             return await self._manager_callback(update, context)
         if data.startswith(("an:", "ns:")):

@@ -4,7 +4,7 @@ import json
 from types import SimpleNamespace as NS
 
 from tests.test_cards_and_flow import give_phone, tbot
-from tests.test_telegram import tg_update
+from tests.test_telegram import cb_update, tg_update
 from tests.test_integrations import make_lead, run
 
 
@@ -244,3 +244,72 @@ def test_staff_links_their_telegram_through_a_start_link(tmp_path):
     # a staff link never opens a customer conversation or a lead
     assert outbox(st, "lead.created") == [] and outbox(st, "lead.message") == []
     ctx.args = []
+
+
+# ------------------------------------------------------------------ staff tell the bot about a payment
+def staff_bot(tmp_path, answer):
+    cora, st, ctx = tbot(tmp_path, crm_url="https://crm.example/api/v1/integrations/bot/webhook")
+    cora.crm.secret = cora.crm.secret or "s"
+    calls = []
+
+    async def staff_payment(data):
+        calls.append(data)
+        if data.get("probe"):
+            return {"staff": data["tg_id"] == 4242}
+        return answer(data)
+
+    cora.crm.staff_payment = staff_payment
+    cora.bot.sent.clear()
+    return cora, st, ctx, calls
+
+
+def photo_update(uid=4242, caption=None, mime=None):
+    async def get_file():
+        return NS(download_as_bytearray=lambda: asyncio.sleep(0, result=bytearray(b"\x89PNG-receipt")))
+    upd = tg_update(uid=uid)
+    upd.message.caption, upd.message.message_id = caption, 77
+    if mime:
+        upd.message.photo, upd.message.document = [], NS(mime_type=mime, file_size=100, file_name="chek.pdf", get_file=get_file)
+    else:
+        upd.message.photo, upd.message.document = [NS(file_size=100, get_file=get_file)], None
+    return upd
+
+
+def test_staff_receipt_and_line_go_to_the_hub_and_stop_the_customer_flow(tmp_path):
+    import pytest
+    from telegram.ext import ApplicationHandlerStop
+
+    cora, st, ctx, calls = staff_bot(tmp_path, lambda d: {
+        "staff": True, "handled": True, "text": "✅ <b>To'lov qo'shildi</b>",
+        "buttons": [[{"text": "↩️ Bekor qilish", "data": "x:5"}]]})
+    with pytest.raises(ApplicationHandlerStop):
+        run(cora.on_staff_payment(photo_update(caption="Tanga Market 3 oy"), ctx))
+    sent = calls[-1]
+    assert sent["tg_id"] == 4242 and sent["text"] == "Tanga Market 3 oy"
+    assert sent["file"]["mime"] == "image/jpeg" and sent["file"]["data"]
+    chat, text, kw = cora.bot.sent[-1]
+    assert chat == 4242 and "To'lov qo'shildi" in text
+    assert kw["reply_markup"].inline_keyboard[0][0].callback_data == "sp:x:5"
+    # nothing reached the customer pipeline or the Hub chat
+    assert outbox(st, "lead.message") == [] and outbox(st, "bot.notice") == []
+
+
+def test_customers_and_unrelated_staff_text_are_left_alone(tmp_path):
+    cora, st, ctx, calls = staff_bot(tmp_path, lambda d: {"staff": True, "handled": False})
+    run(cora.on_staff_payment(photo_update(uid=5, caption="chek"), ctx))          # a customer: only probed, once
+    run(cora.on_staff_payment(photo_update(uid=5, caption="chek"), ctx))
+    assert [c for c in calls if c["tg_id"] == 5] == [{"tg_id": 5, "probe": True}]
+    run(cora.on_staff_payment(tg_update(uid=4242, text="salom"), ctx))            # staff, but not a payment
+    assert calls[-1] == {"tg_id": 4242, "text": "salom"} and cora.bot.sent == []
+    run(cora.on_staff_payment(photo_update(mime="application/zip"), ctx))         # not a receipt: not sent
+    assert "file" not in calls[-1]
+
+
+def test_staff_payment_buttons_edit_the_message(tmp_path):
+    cora, st, ctx, calls = staff_bot(tmp_path, lambda d: {
+        "staff": True, "handled": True, "text": "↩️ To'lov bekor qilindi", "buttons": []})
+    cb_update.edits.clear()
+    upd = cb_update("sp:x:5", chat=4242, uid=4242)
+    run(cora.on_callback(upd, ctx))
+    assert calls[-1] == {"tg_id": 4242, "button": "x:5"}
+    assert cb_update.edits[-1][0][0] == "↩️ To'lov bekor qilindi"

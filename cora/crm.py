@@ -148,6 +148,22 @@ class Crm:
             return None
         return r.json()
 
+    async def staff_payment(self, data: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+        """Xodim botga to'lov haqida yozdi (chek rasmi + «Tanga Market 3 oy»): Cora Hub o'zi qo'shadi va javob matnini beradi."""
+        if not self.hub_base:
+            return None
+        body = json.dumps({**data, "ts": time.time()}, ensure_ascii=False).encode()
+        try:
+            r = await self.client.post(self.hub_base + "/staff/payment", content=body, timeout=60, headers={
+                "Content-Type": "application/json", "X-Cora-Signature": sign(self.secret, body)})
+        except httpx.HTTPError as e:
+            log.info("Cora Hub'ga to'lov yuborilmadi: %s", type(e).__name__)
+            return None
+        if r.status_code != 200:
+            log.warning("Cora Hub /staff/payment: HTTP %s", r.status_code)
+            return None
+        return r.json()
+
     async def pull_file(self, key: str) -> Optional[bytes]:
         """Xodim Cora Hub'da biriktirgan rasm/ovoz/fayl (mijozga yuborish uchun)."""
         if not self.hub_base:
